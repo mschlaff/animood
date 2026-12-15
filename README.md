@@ -25,6 +25,8 @@ Anime data comes from [MyAnimeList](https://myanimelist.net) through [Tenrai](ht
 
 - **Connect MyAnimeList.** Type your username or paste a profile link and animood reads your public anime list. Shows you've already seen are hidden from picks (plan-to-watch stays), and your high and low scores teach the taste model. If the browser blocks the lookup or your list is private, upload your MyAnimeList export (`.xml` or `.xml.gz`) instead. It is read on your device and never uploaded. Your list is stored only in your browser and **Disconnect** removes it.
 
+- **Accounts and cloud save (optional).** Sign up or log in to keep your watchlist, journal, ratings and MyAnimeList link across devices. Data already on a device is merged into the account at login, and changes save automatically. Without an account everything stays in the browser. See [Accounts setup](#accounts-setup).
+
 ## Tech stack
 
 - [Vite](https://vite.dev) + [React](https://react.dev) with [React Router](https://reactrouter.com) (hash routing, so it works on any static host)
@@ -64,6 +66,17 @@ src/
 The live site at https://mschlaff.github.io/animood/ is deployed automatically: every push to `main` runs [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml), which builds the app and publishes it to GitHub Pages in under a minute. You can also re-run it by hand from the repo's **Actions** tab.
 
 The build uses relative asset paths (`base: './'`) and hash routing, so the contents of `dist/` can be hosted on GitHub Pages, Netlify, Cloudflare Pages, or any static host without extra configuration.
+
+## Accounts setup
+
+Accounts use [Supabase](https://supabase.com) (free tier). The login button only appears once the site is built with a project configured.
+
+1. Create a Supabase project. In **SQL editor**, run [`supabase/schema.sql`](supabase/schema.sql). It creates one table and row level security, so people can only read and write their own rows.
+2. In **Authentication → URL configuration**, set the Site URL to `https://mschlaff.github.io/animood/`.
+3. In your GitHub repo go to **Settings → Secrets and variables → Actions → Variables** and add `VITE_SUPABASE_URL` (Project URL) and `VITE_SUPABASE_ANON_KEY` (the `anon` public key). The anon key is designed to be public; never use the `service_role` key.
+4. Re-run the **Deploy to GitHub Pages** workflow.
+
+For local dev put the same two values in `.env.local`.
 
 ## Limitations
 

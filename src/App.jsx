@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import Account from './components/Account.jsx';
 import { Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom';
 import { Bookmark, Clock, Home as HomeIcon, Moon } from 'lucide-react';
 import Home from './pages/Home.jsx';
@@ -48,6 +49,7 @@ export default function App() {
         <nav className="nav nav-top" aria-label="Primary">
           <NavItems />
         </nav>
+        <Account />
       </header>
 
       <main className="main">

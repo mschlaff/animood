@@ -42,7 +42,21 @@ function snapshot(key, fallback) {
   return value;
 }
 
-function write(key, value) {
+const writeHooks = new Set();
+/** Called after every local write: (key, value, { silent }). Used by cloud sync. */
+export function onWrite(hook) {
+  writeHooks.add(hook);
+  return () => writeHooks.delete(hook);
+}
+export function readKey(key, fallback = null) {
+  return snapshot(key, fallback);
+}
+/** Write without telling cloud sync (used when applying data that came from the cloud). */
+export function writeKeySilently(key, value) {
+  write(key, value, true);
+}
+
+function write(key, value, silent = false) {
   try {
     localStorage.setItem(key, JSON.stringify(value));
   } catch {
@@ -50,6 +64,7 @@ function write(key, value) {
     cache.set(key, { raw: JSON.stringify(value), value });
   }
   listeners.forEach((l) => l());
+  writeHooks.forEach((h) => h(key, value, { silent }));
 }
 
 function useStored(key, fallback) {
