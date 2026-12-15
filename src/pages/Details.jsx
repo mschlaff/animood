@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Bookmark, BookmarkCheck, ChevronLeft, ExternalLink, Heart } from 'lucide-react';
-import { getAnime } from '../lib/jikan.js';
+import { getAnime } from '../lib/api.js';
 import { MOODS, moodsForGenres } from '../lib/moods.js';
 import { useMoodLog, useWatchlist } from '../lib/storage.js';
 import { Cover, ErrorBubble, MoodChips, Score } from '../components/ui.jsx';

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { CalendarPlus, Check, RefreshCw } from 'lucide-react';
 import { MOOD_BY_ID, matchMoodsFromText } from '../lib/moods.js';
-import { getTopAnime, recommendForMoods } from '../lib/jikan.js';
+import { getTopAnime, recommendForMoods } from '../lib/api.js';
 import { useMoodLog, useWatchlist } from '../lib/storage.js';
 import { AnimeCard, CloudBubble, CloudInput, ErrorBubble, MoodChips, SkeletonCards, UserBubble } from '../components/ui.jsx';
 

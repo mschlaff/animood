@@ -94,7 +94,7 @@ export function Cover({ src, title, className = '' }) {
 export function Score({ value }) {
   if (value == null) return null;
   return (
-    <span className="score" title="MyAnimeList score">
+    <span className="score" title="Score">
       <Star size={12} fill="currentColor" /> {value.toFixed(2)}
     </span>
   );
@@ -151,7 +151,7 @@ export function ErrorBubble({ message, onRetry }) {
   return (
     <div className="state">
       <CloudBubble>
-        The sky got a bit cloudy and I couldn't reach MyAnimeList{message ? ` (${message})` : ''}. Give it a moment and
+        The sky got a bit cloudy and I couldn't reach the anime database{message ? ` (${message})` : ''}. Give it a moment and
         try again.
       </CloudBubble>
       {onRetry && (

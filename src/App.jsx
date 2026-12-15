@@ -66,9 +66,13 @@ export default function App() {
         <a href="https://myanimelist.net" target="_blank" rel="noreferrer">
           MyAnimeList
         </a>{' '}
-        via the{' '}
-        <a href="https://jikan.moe" target="_blank" rel="noreferrer">
-          Jikan API
+        via{' '}
+        <a href="https://tenrai.org" target="_blank" rel="noreferrer">
+          Tenrai
+        </a>{' '}
+        and{' '}
+        <a href="https://anilist.co" target="_blank" rel="noreferrer">
+          AniList
         </a>
         . Your watchlist and timeline are stored only in this browser.
       </footer>

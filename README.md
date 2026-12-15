@@ -4,7 +4,7 @@
 
 Most anime sites organize around categories. People actually choose what to watch by mood: something slow on a tired Sunday, something that earns a cry after a hard week. animood puts that feeling first. Tell it how your heart is (tap a mood or describe it in your own words) and it recommends anime that fit, then lets you keep a watchlist, journal how each show made you feel, and look back on a mood timeline.
 
-Anime data comes from [MyAnimeList](https://myanimelist.net) through the [Jikan API](https://jikan.moe).
+Anime data comes from [MyAnimeList](https://myanimelist.net) through [Tenrai](https://tenrai.org) (a Jikan v4-compatible API), with automatic fallback to [AniList](https://anilist.co). The original public Jikan API (api.jikan.moe) was discontinued on 1 October 2026.
 
 ## Features
 
@@ -37,7 +37,7 @@ Requires Node 20.19+ (or 22.12+) and an internet connection (the app calls the p
 ```
 src/
   lib/
-    jikan.js     Jikan v4 client: rate-limited queue, retries, session cache, genre-id lookup
+    api.js       data layer: Tenrai (Jikan v4 schema) -> AniList fallback, rate-limited queue, retries, cache
     moods.js     the eight moods, their genre mappings, free-text matching
     storage.js   localStorage-backed watchlist and mood-log hooks
   components/ui.jsx   cloud bubbles, chips, anime cards, skeletons
