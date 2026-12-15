@@ -17,6 +17,7 @@ Anime data comes from [MyAnimeList](https://myanimelist.net) through [Tenrai](ht
 - **Mood check-in**: a chat-style home screen with cloud bubbles. Pick a mood chip or type something like "tired and a bit lonely" and animood reads the mood(s) out of it.
 - **Mood-based recommendations**: each mood maps to MyAnimeList genres and themes (e.g. *Cozy* → Iyashikei / Slice of Life + Comedy) and returns highly rated matches. "Show different ones" pages through more results. If a strict genre combination comes back empty, the search loosens step by step (single genres, then without exclusions) and then tries the other data source, so a mood never comes up blank. Music videos are never recommended: anything labelled as a music video, or whose description mentions "music video", is filtered out.
 - **Discovery toggle**: *Popular* (crowd favorites, sorted by audience size), *Hidden gem* (well rated, roughly 6K–80K fans) and *Truly niche* (roughly 300–8K fans). AniList leads for gems and niche picks because it can filter by audience size on the server. Each card shows its fan count, and the choice is remembered in the browser.
+- **Learns your taste**: every pick has *Fits me* and *Not for me* buttons (also on the details page). A "Not for me" hides the show right away, with an Undo. After two ratings animood re-ranks future picks by the genres you like, weighting ratings made in the same mood more heavily, and tags boosted picks with why ("Because you like Iyashikei"). A "Tuned to you" chip shows how many ratings it has and what you lean toward, and Reset taste clears it. Shows you've already marked "Fits me" drop below fresh picks. Ratings stay in your browser.
 - **Anime details**: cover art, score, studio, synopsis, genres, and a "Feels like" row showing which moods the show suggests.
 - **Watchlist / journal**: Watching, Completed and Plan to watch lists with episode progress, a "felt" mood, and a journal note per show.
 - **Mood timeline**: a weekly strip plus a vertical timeline of check-ins and feelings logged against shows.
@@ -46,7 +47,8 @@ src/
   lib/
     api.js       data layer: Tenrai (Jikan v4 schema) -> AniList fallback, rate-limited queue, retries, cache
     moods.js     the eight moods, their genre mappings, free-text matching
-    storage.js   localStorage-backed watchlist and mood-log hooks
+    taste.js     learns genre preferences from ratings and re-ranks picks
+    storage.js   localStorage-backed watchlist, mood-log and rating hooks
   components/ui.jsx   cloud bubbles, chips, anime cards, skeletons
   pages/              Home, Details, Watchlist, Timeline
 ```
@@ -65,7 +67,7 @@ The build uses relative asset paths (`base: './'`) and hash routing, so the cont
 
 - Jikan is read-only, so animood does not sync with your MyAnimeList account; the watchlist is local to the browser you use.
 - Jikan occasionally returns errors when MyAnimeList is slow or down; the app shows a friendly retry message.
-- Recommendations come from genre/theme heuristics, not a personalised model.
+- Recommendations come from genre/theme heuristics plus the simple taste model above (genre preferences, not a deep personalised model). Ratings live only in the browser you use.
 
 ## Credits
 

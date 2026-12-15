@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Send, Star, Bookmark } from 'lucide-react';
+import { Send, Star, Bookmark, ThumbsUp, ThumbsDown } from 'lucide-react';
 import { MOODS, moodLabel } from '../lib/moods.js';
 
 /** App-side chat bubble drawn as a little cloud. */
@@ -132,34 +132,62 @@ export function TierToggle({ tiers, value, onChange, disabled }) {
   );
 }
 
-export function AnimeCard({ anime, inWatchlist }) {
+/** "Fits me" / "Not for me" — teaches animood your taste. `value` is 1, -1 or undefined. */
+export function FeedbackButtons({ value, onRate }) {
+  return (
+    <div className="feedback" role="group" aria-label="Does this fit your taste?">
+      <button
+        type="button"
+        className={`fb fb-yes ${value === 1 ? 'on' : ''}`}
+        aria-pressed={value === 1}
+        onClick={() => onRate(1)}
+      >
+        <ThumbsUp size={14} /> Fits me
+      </button>
+      <button
+        type="button"
+        className={`fb fb-no ${value === -1 ? 'on' : ''}`}
+        aria-pressed={value === -1}
+        onClick={() => onRate(-1)}
+      >
+        <ThumbsDown size={14} /> Not for me
+      </button>
+    </div>
+  );
+}
+
+export function AnimeCard({ anime, inWatchlist, rating, onRate }) {
   const meta = [anime.type, anime.episodes ? `${anime.episodes} eps` : null, anime.year].filter(Boolean).join(' · ');
   const fans = formatFans(anime.fans);
   return (
-    <Link to={`/anime/${anime.id}`} className="card anime-card">
-      <Cover src={anime.image} title={anime.title} className="card-cover" />
-      <div className="card-body">
-        <div className="card-head">
-          <h3 className="card-title" title={anime.title}>
-            {anime.title}
-          </h3>
-          {inWatchlist && <Bookmark size={16} fill="currentColor" className="saved-icon" aria-label="In your watchlist" />}
+    <article className={`card anime-tile ${rating === 1 ? 'is-loved' : ''}`}>
+      <Link to={`/anime/${anime.id}`} className="card-link">
+        <Cover src={anime.image} title={anime.title} className="card-cover" />
+        <div className="card-body">
+          <div className="card-head">
+            <h3 className="card-title" title={anime.title}>
+              {anime.title}
+            </h3>
+            {inWatchlist && <Bookmark size={16} fill="currentColor" className="saved-icon" aria-label="In your watchlist" />}
+          </div>
+          <div className="tags">
+            {anime.genres.slice(0, 3).map((g) => (
+              <span className="tag" key={g}>
+                {g}
+              </span>
+            ))}
+          </div>
+          {anime.reason && <span className="tag tag-reason">{anime.reason}</span>}
+          <p className="card-blurb">{anime.synopsis || 'No synopsis yet.'}</p>
+          <div className="card-foot">
+            <Score value={anime.score} />
+            <span className="meta">{meta}</span>
+            {fans && <span className="meta fans">{fans}</span>}
+          </div>
         </div>
-        <div className="tags">
-          {anime.genres.slice(0, 3).map((g) => (
-            <span className="tag" key={g}>
-              {g}
-            </span>
-          ))}
-        </div>
-        <p className="card-blurb">{anime.synopsis || 'No synopsis yet.'}</p>
-        <div className="card-foot">
-          <Score value={anime.score} />
-          <span className="meta">{meta}</span>
-          {fans && <span className="meta fans">{fans}</span>}
-        </div>
-      </div>
-    </Link>
+      </Link>
+      {onRate && <FeedbackButtons value={rating} onRate={(v) => onRate(anime, v)} />}
+    </article>
   );
 }
 

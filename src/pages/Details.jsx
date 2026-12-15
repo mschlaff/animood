@@ -3,8 +3,8 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Bookmark, BookmarkCheck, ChevronLeft, ExternalLink, Heart } from 'lucide-react';
 import { getAnime } from '../lib/api.js';
 import { MOODS, moodsForGenres } from '../lib/moods.js';
-import { useMoodLog, useWatchlist } from '../lib/storage.js';
-import { Cover, ErrorBubble, MoodChips, Score } from '../components/ui.jsx';
+import { useFeedback, useMoodLog, useWatchlist } from '../lib/storage.js';
+import { Cover, ErrorBubble, FeedbackButtons, MoodChips, Score } from '../components/ui.jsx';
 
 export default function Details() {
   const { id } = useParams();
@@ -19,6 +19,7 @@ export default function Details() {
 
   const { items: watchlist, add, remove } = useWatchlist();
   const { add: addToLog } = useMoodLog();
+  const { items: feedback, rate } = useFeedback();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -129,6 +130,11 @@ export default function Details() {
                 {expanded ? 'Show less' : 'Read more'}
               </button>
             )}
+          </section>
+
+          <section className="rate-row">
+            <span className="meta">Does this fit your taste?</span>
+            <FeedbackButtons value={feedback[anime.id]?.v} onRate={(v) => rate(anime, v, null)} />
           </section>
 
           <section className="actions">

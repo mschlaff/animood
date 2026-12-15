@@ -276,17 +276,17 @@ function jikanCompatible(name, base) {
 
   return {
     name,
-    async top(tier, page, signal) {
+    async top(tier, page, signal, size = PAGE_SIZE) {
       if (tier === 'popular') {
-        const res = await get('/top/anime', { sfw: true, limit: PAGE_SIZE, page }, { signal });
+        const res = await get('/top/anime', { sfw: true, limit: Math.min(size, 25), page }, { signal });
         return dedupe(recommendable((res.data ?? []).map(normalize)));
       }
-      return dedupe(await search({ min_score: 7.5 }, tier, page, signal)).slice(0, PAGE_SIZE);
+      return dedupe(await search({ min_score: 7.5 }, tier, page, signal)).slice(0, size);
     },
-    async byMoods(moods, tier, page, signal) {
+    async byMoods(moods, tier, page, signal, size = PAGE_SIZE) {
       const all = [];
       for (const mood of moods) {
-        const target = Math.ceil(PAGE_SIZE / moods.length);
+        const target = Math.ceil(size / moods.length);
         const items = await collect(
           moodAttempts(mood),
           async ({ include, exclude, relaxed }) => {
@@ -304,7 +304,7 @@ function jikanCompatible(name, base) {
         );
         all.push(...items.slice(0, target + 4));
       }
-      return dedupe(all).sort(byScore).slice(0, PAGE_SIZE);
+      return dedupe(all).sort(byScore).slice(0, size);
     },
     async anime(id, signal) {
       const res = await get(`/anime/${id}/full`, {}, { signal, ttl: 60 * 60 * 1000 });
@@ -443,17 +443,17 @@ function anilist() {
 
   return {
     name: 'AniList',
-    async top(tier, page, signal) {
+    async top(tier, page, signal, size = PAGE_SIZE) {
       const t = ANILIST_TIER[tier];
       return dedupe(
-        await list({ page, sort: t.sort, minScore: t.minScore + 5, popMin: t.popMin, popMax: t.popMax }, signal),
+        await list({ page, perPage: size, sort: t.sort, minScore: t.minScore + 5, popMin: t.popMin, popMax: t.popMax }, signal),
       );
     },
-    async byMoods(moods, tier, page, signal) {
+    async byMoods(moods, tier, page, signal, size = PAGE_SIZE) {
       const t = ANILIST_TIER[tier];
       const all = [];
       for (const mood of moods) {
-        const target = Math.ceil(PAGE_SIZE / moods.length);
+        const target = Math.ceil(size / moods.length);
         const items = await collect(
           moodAttempts(mood),
           async ({ include, exclude, relaxed }) => {
@@ -463,6 +463,7 @@ function anilist() {
             return list(
               {
                 page,
+                perPage: size,
                 sort: t.sort,
                 minScore: relaxed ? t.relaxedScore : t.minScore,
                 popMin: t.popMin,
@@ -481,7 +482,7 @@ function anilist() {
       const merged = dedupe(all);
       return (tier === 'popular' ? merged.sort((a, b) => (b.fans ?? 0) - (a.fans ?? 0)) : merged.sort(byScore)).slice(
         0,
-        PAGE_SIZE,
+        size,
       );
     },
     async anime(id, signal) {
@@ -555,16 +556,16 @@ async function withFallback(providers, call, signal, { emptyIsMiss = false } = {
   throw lastError ?? new Error('No data source available');
 }
 
-export function getTopAnime(page = 1, signal, tier = 'popular') {
+export function getTopAnime(page = 1, signal, tier = 'popular', size = PAGE_SIZE) {
   const t = tierOf(tier);
-  return withFallback(ORDER[t], (p) => p.top(t, page, signal), signal, { emptyIsMiss: true });
+  return withFallback(ORDER[t], (p) => p.top(t, page, signal, size), signal, { emptyIsMiss: true });
 }
 
-export function recommendForMoods(moodIds, page = 1, signal, tier = 'popular') {
+export function recommendForMoods(moodIds, page = 1, signal, tier = 'popular', size = PAGE_SIZE) {
   const t = tierOf(tier);
   const moods = moodsFor(moodIds);
-  if (!moods.length) return getTopAnime(page, signal, t);
-  return withFallback(ORDER[t], (p) => p.byMoods(moods, t, page, signal), signal, { emptyIsMiss: true });
+  if (!moods.length) return getTopAnime(page, signal, t, size);
+  return withFallback(ORDER[t], (p) => p.byMoods(moods, t, page, signal, size), signal, { emptyIsMiss: true });
 }
 
 export function getAnime(id, signal) {

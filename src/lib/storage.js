@@ -61,6 +61,7 @@ function useStored(key, fallback) {
 
 const WATCHLIST_KEY = 'animood:watchlist';
 const MOODLOG_KEY = 'animood:moodlog';
+const FEEDBACK_KEY = 'animood:feedback';
 
 const uid = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 
@@ -140,4 +141,40 @@ export function useMoodLog() {
   );
 
   return { entries: raw, add, remove };
+}
+
+/**
+ * "Fits me" / "Not for me" ratings, keyed by anime id.
+ * entry: { id, title, v (1 | -1), mood (id | null), genres, at }
+ * Tapping the same rating again removes it.
+ */
+export function useFeedback() {
+  const [items, setItems] = useStored(FEEDBACK_KEY, EMPTY_OBJECT);
+
+  const rate = useCallback(
+    (anime, v, mood = null) => {
+      if (items[anime.id]?.v === v) {
+        const next = { ...items };
+        delete next[anime.id];
+        setItems(next);
+        return;
+      }
+      setItems({
+        ...items,
+        [anime.id]: {
+          id: anime.id,
+          title: anime.title,
+          v,
+          mood: mood ?? null,
+          genres: (anime.genres ?? []).slice(0, 8),
+          at: new Date().toISOString(),
+        },
+      });
+    },
+    [items, setItems],
+  );
+
+  const reset = useCallback(() => setItems({}), [setItems]);
+
+  return { items, rate, reset };
 }
