@@ -2,6 +2,12 @@
 
 **Discover anime by how you feel, not just by genre.**
 
+### [▶ Launch animood in your browser](https://mschlaff.github.io/animood/)
+
+No install or account needed. It works on desktop and phone: open https://mschlaff.github.io/animood/ and tap a mood.
+
+[![Deploy to GitHub Pages](https://github.com/mschlaff/animood/actions/workflows/deploy.yml/badge.svg)](https://github.com/mschlaff/animood/actions/workflows/deploy.yml)
+
 Most anime sites organize around categories. People actually choose what to watch by mood: something slow on a tired Sunday, something that earns a cry after a hard week. animood puts that feeling first. Tell it how your heart is (tap a mood or describe it in your own words) and it recommends anime that fit, then lets you keep a watchlist, journal how each show made you feel, and look back on a mood timeline.
 
 Anime data comes from [MyAnimeList](https://myanimelist.net) through [Tenrai](https://tenrai.org) (a Jikan v4-compatible API), with automatic fallback to [AniList](https://anilist.co). The original public Jikan API (api.jikan.moe) was discontinued on 1 October 2026.
@@ -50,6 +56,8 @@ src/
 - **Free text.** Typed descriptions are matched against about 1,000 words and phrases (roughly 130 per mood) in `src/lib/moodWords.js` (word forms like "exhausted" match "exhaust", and negations like "not happy" are handled). If nothing matches, animood says so and shows well-loved picks instead.
 
 ## Deploying
+
+The live site at https://mschlaff.github.io/animood/ is deployed automatically: every push to `main` runs [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml), which builds the app and publishes it to GitHub Pages in under a minute. You can also re-run it by hand from the repo's **Actions** tab.
 
 The build uses relative asset paths (`base: './'`) and hash routing, so the contents of `dist/` can be hosted on GitHub Pages, Netlify, Cloudflare Pages, or any static host without extra configuration.
 
