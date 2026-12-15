@@ -1,0 +1,63 @@
+# animood
+
+**Discover anime by how you feel, not just by genre.**
+
+Most anime sites organize around categories. People actually choose what to watch by mood: something slow on a tired Sunday, something that earns a cry after a hard week. animood puts that feeling first. Tell it how your heart is (tap a mood or describe it in your own words) and it recommends anime that fit, then lets you keep a watchlist, journal how each show made you feel, and look back on a mood timeline.
+
+Anime data comes from [MyAnimeList](https://myanimelist.net) through the [Jikan API](https://jikan.moe).
+
+## Features
+
+- **Mood check-in**: a chat-style home screen with cloud bubbles. Pick a mood chip or type something like "tired and a bit lonely" and animood reads the mood(s) out of it.
+- **Mood-based recommendations**: each mood maps to MyAnimeList genres and themes (e.g. *Cozy* → Iyashikei / Slice of Life + Comedy) and returns highly rated matches. "Show different ones" pages through more results.
+- **Anime details**: cover art, score, studio, synopsis, genres, and a "Feels like" row showing which moods the show suggests.
+- **Watchlist / journal**: Watching, Completed and Plan to watch lists with episode progress, a "felt" mood, and a journal note per show.
+- **Mood timeline**: a weekly strip plus a vertical timeline of check-ins and feelings logged against shows.
+- **No account needed**: your watchlist and timeline are stored in your browser (`localStorage`).
+
+## Tech stack
+
+- [Vite](https://vite.dev) + [React](https://react.dev) with [React Router](https://reactrouter.com) (hash routing, so it works on any static host)
+- Plain CSS (no UI framework), [lucide-react](https://lucide.dev) icons
+- Fonts: Baloo 2 (headings) and Quicksand (body) from Google Fonts
+
+## Getting started
+
+```bash
+npm install
+npm run dev      # start the dev server
+npm run build    # production build into dist/
+npm run preview  # serve the production build locally
+```
+
+Requires Node 20.19+ (or 22.12+) and an internet connection (the app calls the public Jikan API directly from the browser; no API key is needed).
+
+## How it works
+
+```
+src/
+  lib/
+    jikan.js     Jikan v4 client: rate-limited queue, retries, session cache, genre-id lookup
+    moods.js     the eight moods, their genre mappings, free-text matching
+    storage.js   localStorage-backed watchlist and mood-log hooks
+  components/ui.jsx   cloud bubbles, chips, anime cards, skeletons
+  pages/              Home, Details, Watchlist, Timeline
+```
+
+- **Mood → genres.** Each mood in `src/lib/moods.js` lists genre-name sets. Genre names are resolved to MyAnimeList ids at runtime from Jikan's `/genres/anime` endpoint, so the mapping survives id changes. Tweak the sets there to change what a mood recommends.
+- **Rate limits.** Jikan allows roughly 3 requests per second and 60 per minute. All requests go through one queue with spacing, automatic retry on `429`/`5xx`, and a session cache. The first mood search of a visit makes a few extra requests to load the genre lists, so it can take a second or two.
+- **Free text.** Typed descriptions are matched against each mood's name and a list of keywords. If nothing matches, animood says so and shows well-loved picks instead.
+
+## Deploying
+
+The build uses relative asset paths (`base: './'`) and hash routing, so the contents of `dist/` can be hosted on GitHub Pages, Netlify, Cloudflare Pages, or any static host without extra configuration.
+
+## Limitations
+
+- Jikan is read-only, so animood does not sync with your MyAnimeList account; the watchlist is local to the browser you use.
+- Jikan occasionally returns errors when MyAnimeList is slow or down; the app shows a friendly retry message.
+- Recommendations come from genre/theme heuristics, not a personalised model.
+
+## Credits
+
+Anime metadata and images © MyAnimeList and their respective rights holders, served through the unofficial [Jikan API](https://jikan.moe). animood is not affiliated with MyAnimeList.

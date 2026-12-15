@@ -1,0 +1,143 @@
+// Tiny localStorage-backed stores (watchlist + mood timeline) shared across components.
+// No account needed: everything lives in the browser.
+
+import { useCallback, useSyncExternalStore } from 'react';
+
+const listeners = new Set();
+const cache = new Map(); // key -> { raw, value }
+
+const EMPTY_OBJECT = Object.freeze({});
+const EMPTY_ARRAY = Object.freeze([]);
+
+function subscribe(listener) {
+  listeners.add(listener);
+  const onStorage = (e) => {
+    if (e.storageArea === localStorage) listener();
+  };
+  window.addEventListener('storage', onStorage);
+  return () => {
+    listeners.delete(listener);
+    window.removeEventListener('storage', onStorage);
+  };
+}
+
+function snapshot(key, fallback) {
+  let raw = null;
+  try {
+    raw = localStorage.getItem(key);
+  } catch {
+    /* storage blocked */
+  }
+  const hit = cache.get(key);
+  if (hit && hit.raw === raw) return hit.value;
+  let value = fallback;
+  if (raw) {
+    try {
+      value = JSON.parse(raw);
+    } catch {
+      value = fallback;
+    }
+  }
+  cache.set(key, { raw, value });
+  return value;
+}
+
+function write(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    /* quota or blocked — keep working in-memory for this session */
+    cache.set(key, { raw: JSON.stringify(value), value });
+  }
+  listeners.forEach((l) => l());
+}
+
+function useStored(key, fallback) {
+  const get = useCallback(() => snapshot(key, fallback), [key, fallback]);
+  const value = useSyncExternalStore(subscribe, get, () => fallback);
+  const set = useCallback((next) => write(key, next), [key]);
+  return [value, set];
+}
+
+const WATCHLIST_KEY = 'animood:watchlist';
+const MOODLOG_KEY = 'animood:moodlog';
+
+const uid = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+
+/**
+ * Watchlist keyed by MAL id.
+ * entry: { id, title, image, episodes, status, progress, mood, note, addedAt, updatedAt }
+ * status: 'plan' | 'watching' | 'completed'
+ */
+export function useWatchlist() {
+  const [items, setItems] = useStored(WATCHLIST_KEY, EMPTY_OBJECT);
+
+  const add = useCallback(
+    (anime, patch = {}) => {
+      const now = new Date().toISOString();
+      const existing = items[anime.id];
+      setItems({
+        ...items,
+        [anime.id]: {
+          id: anime.id,
+          title: anime.title,
+          image: anime.image ?? null,
+          episodes: anime.episodes ?? null,
+          status: 'plan',
+          progress: 0,
+          mood: null,
+          note: '',
+          addedAt: now,
+          ...existing,
+          ...patch,
+          updatedAt: now,
+        },
+      });
+    },
+    [items, setItems],
+  );
+
+  const update = useCallback(
+    (id, patch) => {
+      const current = items[id];
+      if (!current) return;
+      setItems({ ...items, [id]: { ...current, ...patch, updatedAt: new Date().toISOString() } });
+    },
+    [items, setItems],
+  );
+
+  const remove = useCallback(
+    (id) => {
+      const next = { ...items };
+      delete next[id];
+      setItems(next);
+    },
+    [items, setItems],
+  );
+
+  return { items, add, update, remove };
+}
+
+/**
+ * Mood timeline entries, newest first when read through `entries`.
+ * entry: { id, at (ISO), mood (id or free text), note, animeId?, animeTitle? }
+ */
+export function useMoodLog() {
+  const [raw, setRaw] = useStored(MOODLOG_KEY, EMPTY_ARRAY);
+
+  const add = useCallback(
+    (entry) => {
+      setRaw([{ id: uid(), at: new Date().toISOString(), note: '', ...entry }, ...raw]);
+    },
+    [raw, setRaw],
+  );
+
+  const remove = useCallback(
+    (id) => {
+      setRaw(raw.filter((e) => e.id !== id));
+    },
+    [raw, setRaw],
+  );
+
+  return { entries: raw, add, remove };
+}

@@ -1,0 +1,176 @@
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Send, Star, Bookmark } from 'lucide-react';
+import { MOODS, moodLabel } from '../lib/moods.js';
+
+/** App-side chat bubble drawn as a little cloud. */
+export function CloudBubble({ children, className = '' }) {
+  return <div className={`cloud ${className}`}>{children}</div>;
+}
+
+/** User-side chat bubble. */
+export function UserBubble({ children }) {
+  return <div className="user-bubble">{children}</div>;
+}
+
+/** Cloud-shaped text field for describing a mood in your own words. */
+export function CloudInput({ value, onChange, onSubmit, placeholder, disabled }) {
+  return (
+    <form
+      className="cloud cloud-input"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSubmit();
+      }}
+    >
+      <label className="sr-only" htmlFor="mood-input">
+        Describe how you feel
+      </label>
+      <input
+        id="mood-input"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        maxLength={120}
+        autoComplete="off"
+      />
+      <button type="submit" className="send-btn" aria-label="Send" disabled={disabled || !value.trim()}>
+        <Send size={15} />
+      </button>
+    </form>
+  );
+}
+
+/** Row of selectable mood chips. `selected` is a mood id (or array of ids). */
+export function MoodChips({ selected, onSelect, moods = MOODS }) {
+  const selectedIds = Array.isArray(selected) ? selected : selected ? [selected] : [];
+  return (
+    <div className="chips" role="group" aria-label="Moods">
+      {moods.map((m) => {
+        const active = selectedIds.includes(m.id);
+        return (
+          <button
+            key={m.id}
+            type="button"
+            className={`chip ${active ? 'active' : ''}`}
+            aria-pressed={active}
+            onClick={() => onSelect(m)}
+          >
+            {m.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export function MoodTag({ mood }) {
+  if (!mood) return null;
+  return <span className="tag">{moodLabel(mood)}</span>;
+}
+
+/** Cover art with a soft gradient + monogram fallback. */
+export function Cover({ src, title, className = '' }) {
+  const [failed, setFailed] = useState(false);
+  if (!src || failed) {
+    return (
+      <div className={`cover cover-fallback ${className}`} aria-hidden="true">
+        <span>{(title || '?').charAt(0).toUpperCase()}</span>
+      </div>
+    );
+  }
+  return (
+    <img
+      className={`cover ${className}`}
+      src={src}
+      alt=""
+      loading="lazy"
+      referrerPolicy="no-referrer"
+      onError={() => setFailed(true)}
+    />
+  );
+}
+
+export function Score({ value }) {
+  if (value == null) return null;
+  return (
+    <span className="score" title="MyAnimeList score">
+      <Star size={12} fill="currentColor" /> {value.toFixed(2)}
+    </span>
+  );
+}
+
+export function AnimeCard({ anime, inWatchlist }) {
+  const meta = [anime.type, anime.episodes ? `${anime.episodes} eps` : null, anime.year].filter(Boolean).join(' · ');
+  return (
+    <Link to={`/anime/${anime.id}`} className="card anime-card">
+      <Cover src={anime.image} title={anime.title} className="card-cover" />
+      <div className="card-body">
+        <div className="card-head">
+          <h3 className="card-title" title={anime.title}>
+            {anime.title}
+          </h3>
+          {inWatchlist && <Bookmark size={16} fill="currentColor" className="saved-icon" aria-label="In your watchlist" />}
+        </div>
+        <div className="tags">
+          {anime.genres.slice(0, 3).map((g) => (
+            <span className="tag" key={g}>
+              {g}
+            </span>
+          ))}
+        </div>
+        <p className="card-blurb">{anime.synopsis || 'No synopsis yet.'}</p>
+        <div className="card-foot">
+          <Score value={anime.score} />
+          <span className="meta">{meta}</span>
+        </div>
+      </div>
+    </Link>
+  );
+}
+
+export function SkeletonCards({ count = 6 }) {
+  return (
+    <div className="grid" aria-busy="true" aria-label="Loading recommendations">
+      {Array.from({ length: count }, (_, i) => (
+        <div className="card anime-card skeleton" key={i}>
+          <div className="cover card-cover" />
+          <div className="card-body">
+            <div className="sk-line w60" />
+            <div className="sk-line w40" />
+            <div className="sk-line" />
+            <div className="sk-line w80" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function ErrorBubble({ message, onRetry }) {
+  return (
+    <div className="state">
+      <CloudBubble>
+        The sky got a bit cloudy and I couldn't reach MyAnimeList{message ? ` (${message})` : ''}. Give it a moment and
+        try again.
+      </CloudBubble>
+      {onRetry && (
+        <button type="button" className="btn btn-soft" onClick={onRetry}>
+          Try again
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function PageHeader({ title, subtitle, children }) {
+  return (
+    <header className="page-header">
+      <div>
+        <h1 className="display">{title}</h1>
+        {subtitle && <p className="subtitle">{subtitle}</p>}
+      </div>
+      {children}
+    </header>
+  );
+}

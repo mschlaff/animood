@@ -1,0 +1,81 @@
+import { useEffect } from 'react';
+import { Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom';
+import { Bookmark, Clock, Home as HomeIcon, Moon } from 'lucide-react';
+import Home from './pages/Home.jsx';
+import Details from './pages/Details.jsx';
+import Watchlist from './pages/Watchlist.jsx';
+import Timeline from './pages/Timeline.jsx';
+
+const NAV = [
+  { to: '/', label: 'Home', Icon: HomeIcon, end: true },
+  { to: '/watchlist', label: 'Watchlist', Icon: Bookmark },
+  { to: '/timeline', label: 'Timeline', Icon: Clock },
+];
+
+function ScrollToTop() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [pathname]);
+  return null;
+}
+
+function NavItems() {
+  return NAV.map(({ to, label, Icon, end }) => (
+    <NavLink key={to} to={to} end={end} className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
+      <Icon size={20} aria-hidden="true" />
+      <span>{label}</span>
+    </NavLink>
+  ));
+}
+
+export default function App() {
+  return (
+    <div className="app">
+      <div className="sky" aria-hidden="true">
+        <span className="sky-cloud c1" />
+        <span className="sky-cloud c2" />
+        <span className="sky-star s1" />
+        <span className="sky-star s2" />
+        <span className="sky-star s3" />
+      </div>
+
+      <header className="topbar">
+        <NavLink to="/" className="logo" aria-label="animood home">
+          <Moon size={22} fill="currentColor" aria-hidden="true" />
+          <span className="display">animood</span>
+        </NavLink>
+        <nav className="nav nav-top" aria-label="Primary">
+          <NavItems />
+        </nav>
+      </header>
+
+      <main className="main">
+        <ScrollToTop />
+        <Routes>
+          <Route path="/" element={<Home />} />
+          <Route path="/anime/:id" element={<Details />} />
+          <Route path="/watchlist" element={<Watchlist />} />
+          <Route path="/timeline" element={<Timeline />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </main>
+
+      <footer className="footer">
+        Anime data from{' '}
+        <a href="https://myanimelist.net" target="_blank" rel="noreferrer">
+          MyAnimeList
+        </a>{' '}
+        via the{' '}
+        <a href="https://jikan.moe" target="_blank" rel="noreferrer">
+          Jikan API
+        </a>
+        . Your watchlist and timeline are stored only in this browser.
+      </footer>
+
+      <nav className="nav nav-bottom" aria-label="Primary">
+        <NavItems />
+      </nav>
+    </div>
+  );
+}
