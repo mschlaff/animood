@@ -108,6 +108,16 @@ function dedupe(list) {
 
 const byScore = (a, b) => (b.score ?? 0) - (a.score ?? 0);
 
+/**
+ * Music videos aren't something you watch for a mood, so they never get recommended:
+ * anything labelled as a music video, or whose description mentions one, is dropped.
+ */
+const MUSIC_VIDEO = /music[\s-]*videos?\b/i;
+export function isMusicVideo(a) {
+  return a.type === 'Music' || MUSIC_VIDEO.test(a.synopsis ?? '');
+}
+const recommendable = (list) => list.filter((a) => !isMusicVideo(a));
+
 function moodsFor(moodIds) {
   return moodIds.map((id) => MOOD_BY_ID[id]).filter(Boolean).slice(0, 2);
 }
@@ -153,14 +163,20 @@ function moodAttempts(mood) {
  */
 async function collect(attempts, runAttempt, { target = PAGE_SIZE, maxRequests = 6 } = {}) {
   const found = [];
+  const seen = new Set();
   let requests = 0;
   for (const attempt of attempts) {
+    // Count unique titles only: loosened searches often return shows we already have.
     if (found.length >= target || requests >= maxRequests) break;
     requests += 1;
     const items = await runAttempt(attempt);
-    found.push(...items);
+    items.forEach((a) => {
+      if (seen.has(a.id)) return;
+      seen.add(a.id);
+      found.push(a);
+    });
   }
-  return dedupe(found);
+  return found;
 }
 
 // ---------------------------------------------------------------------------
@@ -246,13 +262,13 @@ function jikanCompatible(name, base) {
     const base = { sfw: true, limit: 25, ...params };
     if (tier === 'popular') {
       const res = await get('/anime', { ...base, order_by: 'members', sort: 'desc', page }, { signal });
-      return (res.data ?? []).map(normalize);
+      return recommendable((res.data ?? []).map(normalize));
     }
     // Two pages of score-ordered results give the band filter enough to work with.
     const out = [];
     for (const p of [page * 2 - 1, page * 2]) {
       const res = await get('/anime', { ...base, order_by: 'score', sort: 'desc', page: p }, { signal });
-      out.push(...(res.data ?? []).map(normalize).filter((a) => a.fans == null || (a.fans >= band.min && a.fans <= band.max)));
+      out.push(...recommendable((res.data ?? []).map(normalize)).filter((a) => a.fans == null || (a.fans >= band.min && a.fans <= band.max)));
       if (!res.pagination?.has_next_page) break;
     }
     return out;
@@ -263,7 +279,7 @@ function jikanCompatible(name, base) {
     async top(tier, page, signal) {
       if (tier === 'popular') {
         const res = await get('/top/anime', { sfw: true, limit: PAGE_SIZE, page }, { signal });
-        return dedupe((res.data ?? []).map(normalize));
+        return dedupe(recommendable((res.data ?? []).map(normalize)));
       }
       return dedupe(await search({ min_score: 7.5 }, tier, page, signal)).slice(0, PAGE_SIZE);
     },
@@ -342,7 +358,7 @@ const LIST_QUERY = `
 query ($page: Int, $perPage: Int, $sort: [MediaSort], $genres: [String], $genresNot: [String],
        $tags: [String], $minScore: Int, $popMin: Int, $popMax: Int) {
   Page(page: $page, perPage: $perPage) {
-    media(type: ANIME, isAdult: false, sort: $sort, genre_in: $genres, genre_not_in: $genresNot,
+    media(type: ANIME, isAdult: false, format_not_in: [MUSIC], sort: $sort, genre_in: $genres, genre_not_in: $genresNot,
           tag_in: $tags, averageScore_greater: $minScore, popularity_greater: $popMin,
           popularity_lesser: $popMax) {${MEDIA_FIELDS} }
   }
@@ -422,7 +438,7 @@ function anilist() {
 
   async function list(vars, signal) {
     const data = await gql(LIST_QUERY, { perPage: PAGE_SIZE, ...vars }, { signal });
-    return (data?.Page?.media ?? []).map(normalizeAniList);
+    return recommendable((data?.Page?.media ?? []).map(normalizeAniList));
   }
 
   return {
