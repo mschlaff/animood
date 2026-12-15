@@ -137,3 +137,18 @@ export async function signOut() {
   await supabase.auth.signOut();
   userId = null;
 }
+
+/** Plain-text status for troubleshooting (shown at the bottom of the page with ?cloud-check). */
+export function cloudDiagnostic() {
+  if (cloudEnabled) {
+    let host = '';
+    try {
+      host = new globalThis.URL(URL).host;
+    } catch {
+      host = 'invalid URL';
+    }
+    return `Cloud save is configured (${host}).`;
+  }
+  const missing = [!URL && 'VITE_SUPABASE_URL', !ANON && 'VITE_SUPABASE_ANON_KEY'].filter(Boolean).join(' and ');
+  return `Cloud save is off: this build has no ${missing}.`;
+}

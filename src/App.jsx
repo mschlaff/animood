@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { cloudDiagnostic } from './lib/sync.js';
 import Account from './components/Account.jsx';
 import { Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom';
 import { Bookmark, Clock, Home as HomeIcon, Moon } from 'lucide-react';
@@ -64,6 +65,7 @@ export default function App() {
       </main>
 
       <footer className="footer">
+        {window.location.search.includes('cloud-check') && <p><strong>{cloudDiagnostic()}</strong></p>}
         Anime data from{' '}
         <a href="https://myanimelist.net" target="_blank" rel="noreferrer">
           MyAnimeList
