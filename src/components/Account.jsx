@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Cloud, LogOut, RefreshCw, UserRound, X } from 'lucide-react';
 import { cloudEnabled, signIn, signOut, signUp, syncNow, useCloud } from '../lib/sync.js';
 
@@ -32,7 +33,8 @@ function AuthDialog({ onClose }) {
     onClose();
   }
 
-  return (
+  // Rendered on <body>: the sticky, blurred header would otherwise trap a fixed-position dialog inside itself.
+  return createPortal(
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="modal card" role="dialog" aria-modal="true" aria-labelledby="auth-title">
         <button type="button" className="modal-close btn btn-ghost btn-xs" onClick={onClose} aria-label="Close">
@@ -75,7 +77,8 @@ function AuthDialog({ onClose }) {
         </button>
         <p className="meta">Everything already on this device is merged into your account when you log in.</p>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
