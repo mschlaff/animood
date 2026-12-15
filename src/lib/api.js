@@ -15,7 +15,7 @@ import { MOOD_BY_ID } from './moods.js';
 
 const MIN_GAP_MS = 450;
 const CACHE_PREFIX = 'animood:api:';
-const PROVIDER_KEY = 'animood:provider';
+const DEAD_KEY = 'animood:dead-providers';
 const PAGE_SIZE = 12;
 
 // ---------------------------------------------------------------------------
@@ -112,9 +112,74 @@ function moodsFor(moodIds) {
   return moodIds.map((id) => MOOD_BY_ID[id]).filter(Boolean).slice(0, 2);
 }
 
+/** Compare genre names loosely: "Slice of Life", "slice-of-life" and "SliceOfLife" are the same. */
+const genreKey = (name) => String(name).toLowerCase().replace(/[^a-z0-9]/g, '');
+
+/**
+ * Discovery tiers. `popular` = widely watched, `gem` = well rated but under the radar,
+ * `niche` = small audiences. Thresholds are list/member counts.
+ */
+export const TIERS = [
+  { id: 'popular', label: 'Popular', hint: 'Crowd favorites' },
+  { id: 'gem', label: 'Hidden gem', hint: 'Loved, but under the radar' },
+  { id: 'niche', label: 'Truly niche', hint: 'Small audiences, big hearts' },
+];
+const TIER_IDS = new Set(TIERS.map((t) => t.id));
+const tierOf = (t) => (TIER_IDS.has(t) ? t : 'popular');
+
+/**
+ * The search attempts for one mood, strictest first. If the strict genre combinations come
+ * back empty, we loosen: single genres with exclusions, then single genres on their own.
+ */
+function moodAttempts(mood) {
+  const attempts = [];
+  const seen = new Set();
+  const push = (include, exclude, relaxed) => {
+    const key = `${include.join('+')}|${exclude.join('+')}`;
+    if (!include.length || seen.has(key)) return;
+    seen.add(key);
+    attempts.push({ include, exclude, relaxed });
+  };
+  mood.queries.forEach((set) => push(set, mood.exclude, false));
+  const singles = [...new Set(mood.queries.flat())];
+  singles.forEach((g) => push([g], mood.exclude, true));
+  singles.forEach((g) => push([g], [], true));
+  return attempts;
+}
+
+/**
+ * Run attempts until we have enough results. `runAttempt` returns normalized anime.
+ * Caps the number of requests so a mood click never floods the API.
+ */
+async function collect(attempts, runAttempt, { target = PAGE_SIZE, maxRequests = 6 } = {}) {
+  const found = [];
+  let requests = 0;
+  for (const attempt of attempts) {
+    if (found.length >= target || requests >= maxRequests) break;
+    requests += 1;
+    const items = await runAttempt(attempt);
+    found.push(...items);
+  }
+  return dedupe(found);
+}
+
 // ---------------------------------------------------------------------------
-// Provider 1: Jikan-v4-compatible API (Tenrai)
+// Provider 1: Jikan-v4-compatible API (Tenrai) — MyAnimeList data
 // ---------------------------------------------------------------------------
+
+// MyAnimeList genre/theme ids, used when the provider's genre list can't be loaded.
+const MAL_GENRE_IDS = {
+  action: 1, adventure: 2, comedy: 4, avantgarde: 5, mystery: 7, drama: 8, fantasy: 10, horror: 14,
+  music: 19, romance: 22, scifi: 24, sports: 30, sliceoflife: 36, supernatural: 37, psychological: 40,
+  suspense: 41, iyashikei: 63,
+};
+
+// MyAnimeList member-count bands for each tier.
+const MAL_MEMBERS = {
+  popular: { min: 150000, max: Infinity },
+  gem: { min: 15000, max: 250000 },
+  niche: { min: 500, max: 30000 },
+};
 
 function jikanCompatible(name, base) {
   function get(path, params = {}, { signal, ttl = 10 * 60 * 1000 } = {}) {
@@ -135,6 +200,7 @@ function jikanCompatible(name, base) {
       japaneseTitle: a.title_japanese || null,
       image: images.webp?.large_image_url || images.jpg?.large_image_url || images.jpg?.image_url || null,
       score: a.score ?? null,
+      fans: a.members ?? null,
       episodes: a.episodes ?? null,
       year: a.year ?? a.aired?.prop?.from?.year ?? null,
       status: a.status ?? null,
@@ -150,61 +216,79 @@ function jikanCompatible(name, base) {
   function genreMap(signal) {
     if (!genreMapPromise) {
       const opts = { signal, ttl: 24 * 60 * 60 * 1000 };
-      genreMapPromise = Promise.all([
+      genreMapPromise = Promise.allSettled([
         get('/genres/anime', { filter: 'genres' }, opts),
         get('/genres/anime', { filter: 'themes' }, opts),
-      ])
-        .then((lists) => {
-          const map = {};
-          lists.forEach((res) => (res.data ?? []).forEach((g) => (map[g.name] = g.mal_id)));
-          if (!Object.keys(map).length) throw new Error(`${name} returned no genres`);
-          return map;
-        })
-        .catch((err) => {
+      ]).then((results) => {
+        const aborted = results.find((r) => r.status === 'rejected' && r.reason?.name === 'AbortError');
+        if (aborted) {
           genreMapPromise = null;
-          throw err;
+          throw aborted.reason;
+        }
+        const map = { ...MAL_GENRE_IDS };
+        results.forEach((r) => {
+          if (r.status === 'fulfilled') (r.value?.data ?? []).forEach((g) => (map[genreKey(g.name)] = g.mal_id));
         });
+        return map;
+      });
     }
     return genreMapPromise;
   }
 
   const ids = async (names, signal) => {
     const map = await genreMap(signal);
-    return names.map((n) => map[n]).filter(Boolean);
+    return names.map((n) => map[genreKey(n)]).filter(Boolean);
   };
+
+  // Popular: sort by audience size. Gem/niche: sort by score and keep titles inside the band.
+  async function search(params, tier, page, signal) {
+    const band = MAL_MEMBERS[tier];
+    const base = { sfw: true, limit: 25, ...params };
+    if (tier === 'popular') {
+      const res = await get('/anime', { ...base, order_by: 'members', sort: 'desc', page }, { signal });
+      return (res.data ?? []).map(normalize);
+    }
+    // Two pages of score-ordered results give the band filter enough to work with.
+    const out = [];
+    for (const p of [page * 2 - 1, page * 2]) {
+      const res = await get('/anime', { ...base, order_by: 'score', sort: 'desc', page: p }, { signal });
+      out.push(...(res.data ?? []).map(normalize).filter((a) => a.fans == null || (a.fans >= band.min && a.fans <= band.max)));
+      if (!res.pagination?.has_next_page) break;
+    }
+    return out;
+  }
 
   return {
     name,
-    async top(page, signal) {
-      const res = await get('/top/anime', { sfw: true, limit: PAGE_SIZE, page }, { signal });
-      return dedupe((res.data ?? []).map(normalize));
+    async top(tier, page, signal) {
+      if (tier === 'popular') {
+        const res = await get('/top/anime', { sfw: true, limit: PAGE_SIZE, page }, { signal });
+        return dedupe((res.data ?? []).map(normalize));
+      }
+      return dedupe(await search({ min_score: 7.5 }, tier, page, signal)).slice(0, PAGE_SIZE);
     },
-    async byMoods(moods, page, signal) {
-      const perMood = moods.length === 1 ? 2 : 1;
+    async byMoods(moods, tier, page, signal) {
       const all = [];
       for (const mood of moods) {
-        const exclude = await ids(mood.exclude, signal);
-        for (const set of mood.queries.slice(0, perMood)) {
-          const include = await ids(set, signal);
-          if (!include.length) continue;
-          const res = await get(
-            '/anime',
-            {
-              genres: include.join(','),
-              genres_exclude: exclude.join(','),
-              order_by: 'score',
-              sort: 'desc',
-              min_score: 7,
-              sfw: true,
-              limit: PAGE_SIZE,
+        const target = Math.ceil(PAGE_SIZE / moods.length);
+        const items = await collect(
+          moodAttempts(mood),
+          async ({ include, exclude, relaxed }) => {
+            const inc = await ids(include, signal);
+            if (!inc.length) return [];
+            const exc = (await ids(exclude, signal)).filter((x) => !inc.includes(x));
+            return search(
+              { genres: inc.join(','), genres_exclude: exc.join(','), min_score: relaxed ? 6.5 : 7 },
+              tier,
               page,
-            },
-            { signal },
-          );
-          all.push(...(res.data ?? []).map(normalize));
-        }
+              signal,
+            );
+          },
+          { target, maxRequests: tier === 'popular' ? 6 : 4 },
+        );
+        all.push(...items.slice(0, target + 4));
       }
-      return dedupe(all.sort(byScore)).slice(0, PAGE_SIZE);
+      return dedupe(all).sort(byScore).slice(0, PAGE_SIZE);
     },
     async anime(id, signal) {
       const res = await get(`/anime/${id}/full`, {}, { signal, ttl: 60 * 60 * 1000 });
@@ -221,35 +305,46 @@ function jikanCompatible(name, base) {
 const ANILIST_URL = 'https://graphql.anilist.co';
 
 // AniList genres are a fixed list; MAL-only names become AniList tags or close genres.
-const ANILIST_GENRES = new Set([
-  'Action', 'Adventure', 'Comedy', 'Drama', 'Ecchi', 'Fantasy', 'Horror', 'Mahou Shoujo', 'Mecha',
-  'Music', 'Mystery', 'Psychological', 'Romance', 'Sci-Fi', 'Slice of Life', 'Sports', 'Supernatural', 'Thriller',
-]);
-const MAL_TO_ANILIST = { Suspense: 'Thriller' };
-const ANILIST_TAGS = new Set(['Iyashikei', 'Avant Garde']);
+const ANILIST_GENRES = new Map(
+  [
+    'Action', 'Adventure', 'Comedy', 'Drama', 'Ecchi', 'Fantasy', 'Horror', 'Mahou Shoujo', 'Mecha',
+    'Music', 'Mystery', 'Psychological', 'Romance', 'Sci-Fi', 'Slice of Life', 'Sports', 'Supernatural', 'Thriller',
+  ].map((g) => [genreKey(g), g]),
+);
+const MAL_TO_ANILIST = { suspense: 'Thriller' };
+const ANILIST_TAGS = new Map(['Iyashikei', 'Avant Garde'].map((t) => [genreKey(t), t]));
 
 function toAniList(names) {
   const genres = [];
   const tags = [];
   names.forEach((raw) => {
-    const n = MAL_TO_ANILIST[raw] ?? raw;
-    if (ANILIST_GENRES.has(n)) genres.push(n);
-    else if (ANILIST_TAGS.has(n)) tags.push(n);
+    const key = genreKey(raw);
+    const genre = MAL_TO_ANILIST[key] ?? ANILIST_GENRES.get(key);
+    if (genre) genres.push(genre);
+    else if (ANILIST_TAGS.has(key)) tags.push(ANILIST_TAGS.get(key));
   });
   return { genres, tags };
 }
 
+// AniList "popularity" = number of users with the show on their list.
+const ANILIST_TIER = {
+  popular: { sort: ['POPULARITY_DESC'], popMin: 60000, popMax: null, minScore: 70, relaxedScore: 65 },
+  gem: { sort: ['SCORE_DESC'], popMin: 6000, popMax: 80000, minScore: 72, relaxedScore: 66 },
+  niche: { sort: ['SCORE_DESC'], popMin: 300, popMax: 8000, minScore: 66, relaxedScore: 60 },
+};
+
 const MEDIA_FIELDS = `
   id idMal title { romaji english native } coverImage { extraLarge large }
-  averageScore episodes seasonYear status format description(asHtml: false)
+  averageScore popularity episodes seasonYear status format description(asHtml: false)
   genres tags { name rank isMediaSpoiler } studios(isMain: true) { nodes { name } } siteUrl`;
 
 const LIST_QUERY = `
 query ($page: Int, $perPage: Int, $sort: [MediaSort], $genres: [String], $genresNot: [String],
-       $tags: [String], $minScore: Int) {
+       $tags: [String], $minScore: Int, $popMin: Int, $popMax: Int) {
   Page(page: $page, perPage: $perPage) {
     media(type: ANIME, isAdult: false, sort: $sort, genre_in: $genres, genre_not_in: $genresNot,
-          tag_in: $tags, averageScore_greater: $minScore, popularity_greater: 3000) {${MEDIA_FIELDS} }
+          tag_in: $tags, averageScore_greater: $minScore, popularity_greater: $popMin,
+          popularity_lesser: $popMax) {${MEDIA_FIELDS} }
   }
 }`;
 
@@ -287,6 +382,7 @@ function normalizeAniList(m) {
     japaneseTitle: m.title?.native || null,
     image: m.coverImage?.extraLarge || m.coverImage?.large || null,
     score: m.averageScore != null ? m.averageScore / 10 : null,
+    fans: m.popularity ?? null,
     episodes: m.episodes ?? null,
     year: m.seasonYear ?? null,
     status: STATUS_LABEL[m.status] ?? null,
@@ -324,37 +420,53 @@ function anilist() {
     );
   }
 
+  async function list(vars, signal) {
+    const data = await gql(LIST_QUERY, { perPage: PAGE_SIZE, ...vars }, { signal });
+    return (data?.Page?.media ?? []).map(normalizeAniList);
+  }
+
   return {
     name: 'AniList',
-    async top(page, signal) {
-      const data = await gql(LIST_QUERY, { page, perPage: PAGE_SIZE, sort: ['SCORE_DESC'], minScore: 80 }, { signal });
-      return dedupe((data?.Page?.media ?? []).map(normalizeAniList));
+    async top(tier, page, signal) {
+      const t = ANILIST_TIER[tier];
+      return dedupe(
+        await list({ page, sort: t.sort, minScore: t.minScore + 5, popMin: t.popMin, popMax: t.popMax }, signal),
+      );
     },
-    async byMoods(moods, page, signal) {
-      const perMood = moods.length === 1 ? 2 : 1;
+    async byMoods(moods, tier, page, signal) {
+      const t = ANILIST_TIER[tier];
       const all = [];
       for (const mood of moods) {
-        const { genres: genresNot } = toAniList(mood.exclude);
-        for (const set of mood.queries.slice(0, perMood)) {
-          const { genres, tags } = toAniList(set);
-          if (!genres.length && !tags.length) continue;
-          const data = await gql(
-            LIST_QUERY,
-            {
-              page,
-              perPage: PAGE_SIZE,
-              sort: ['SCORE_DESC'],
-              minScore: 70,
-              genres: genres.length ? genres : undefined,
-              tags: tags.length ? tags : undefined,
-              genresNot: genresNot.length ? genresNot : undefined,
-            },
-            { signal },
-          );
-          all.push(...(data?.Page?.media ?? []).map(normalizeAniList));
-        }
+        const target = Math.ceil(PAGE_SIZE / moods.length);
+        const items = await collect(
+          moodAttempts(mood),
+          async ({ include, exclude, relaxed }) => {
+            const { genres, tags } = toAniList(include);
+            if (!genres.length && !tags.length) return [];
+            const genresNot = toAniList(exclude).genres.filter((g) => !genres.includes(g));
+            return list(
+              {
+                page,
+                sort: t.sort,
+                minScore: relaxed ? t.relaxedScore : t.minScore,
+                popMin: t.popMin,
+                popMax: t.popMax,
+                genres: genres.length ? genres : undefined,
+                tags: tags.length ? tags : undefined,
+                genresNot: genresNot.length ? genresNot : undefined,
+              },
+              signal,
+            );
+          },
+          { target },
+        );
+        all.push(...items.slice(0, target + 4));
       }
-      return dedupe(all.sort(byScore)).slice(0, PAGE_SIZE);
+      const merged = dedupe(all);
+      return (tier === 'popular' ? merged.sort((a, b) => (b.fans ?? 0) - (a.fans ?? 0)) : merged.sort(byScore)).slice(
+        0,
+        PAGE_SIZE,
+      );
     },
     async anime(id, signal) {
       const str = String(id);
@@ -370,58 +482,75 @@ function anilist() {
 // Provider chain
 // ---------------------------------------------------------------------------
 
-const PROVIDERS = [jikanCompatible('Tenrai', 'https://api.tenrai.org/v1'), anilist()];
+const TENRAI = jikanCompatible('Tenrai', 'https://api.tenrai.org/v1');
+const ANILIST = anilist();
 
-let current = 0;
+// Popular lists come straight from MyAnimeList data. AniList can filter by audience size
+// on the server, so it leads for hidden gems and niche picks.
+const ORDER = {
+  popular: [TENRAI, ANILIST],
+  gem: [ANILIST, TENRAI],
+  niche: [ANILIST, TENRAI],
+};
+
+// Providers that were unreachable this session are skipped until the tab is reloaded.
+const dead = new Set();
 try {
-  const saved = Number(sessionStorage.getItem(PROVIDER_KEY));
-  if (saved > 0 && saved < PROVIDERS.length) current = saved;
+  JSON.parse(sessionStorage.getItem(DEAD_KEY) ?? '[]').forEach((n) => dead.add(n));
 } catch {
   /* ignore */
 }
-
-function remember(index) {
-  current = index;
+function markDead(provider) {
+  dead.add(provider.name);
   try {
-    sessionStorage.setItem(PROVIDER_KEY, String(index));
+    sessionStorage.setItem(DEAD_KEY, JSON.stringify([...dead]));
   } catch {
     /* ignore */
   }
 }
 
-/** Run `call` against providers in order, moving on when one is unreachable or broken. */
-async function withFallback(call, signal) {
-  let lastError;
-  for (let i = current; i < PROVIDERS.length; i += 1) {
+const unreachable = (err) => err instanceof TypeError || (err.status && (err.status >= 500 || err.status === 403));
+
+/**
+ * Try providers in order. An unreachable provider is skipped for the rest of the session;
+ * an empty list falls through to the next provider. Returns [] only if every provider is empty.
+ */
+async function withFallback(providers, call, signal, { emptyIsMiss = false } = {}) {
+  const live = providers.filter((p) => !dead.has(p.name));
+  const order = live.length ? live : providers; // all marked dead? try again anyway
+  let lastError = null;
+  let empty = null;
+  for (const provider of order) {
     try {
-      const result = await call(PROVIDERS[i]);
-      if (i !== current) remember(i);
+      const result = await call(provider);
+      if (emptyIsMiss && Array.isArray(result) && result.length === 0) {
+        empty = result;
+        continue;
+      }
       return result;
     } catch (err) {
       if (err.name === 'AbortError' || signal?.aborted) throw err;
       lastError = err;
-      // A 404 on a single title may be genuine, but another provider may still have it — keep going.
-      console.warn(`[animood] ${PROVIDERS[i].name} failed: ${err.message}`);
+      if (unreachable(err)) markDead(provider);
+      console.warn(`[animood] ${provider.name} failed: ${err.message}`);
     }
   }
-  throw lastError;
+  if (empty) return empty;
+  throw lastError ?? new Error('No data source available');
 }
 
-export function getTopAnime(page = 1, signal) {
-  return withFallback((p) => p.top(page, signal), signal);
+export function getTopAnime(page = 1, signal, tier = 'popular') {
+  const t = tierOf(tier);
+  return withFallback(ORDER[t], (p) => p.top(t, page, signal), signal, { emptyIsMiss: true });
 }
 
-export function recommendForMoods(moodIds, page = 1, signal) {
+export function recommendForMoods(moodIds, page = 1, signal, tier = 'popular') {
+  const t = tierOf(tier);
   const moods = moodsFor(moodIds);
-  if (!moods.length) return getTopAnime(page, signal);
-  return withFallback((p) => p.byMoods(moods, page, signal), signal);
+  if (!moods.length) return getTopAnime(page, signal, t);
+  return withFallback(ORDER[t], (p) => p.byMoods(moods, t, page, signal), signal, { emptyIsMiss: true });
 }
 
 export function getAnime(id, signal) {
-  return withFallback((p) => p.anime(id, signal), signal);
-}
-
-/** Name of the data source currently in use (for the footer). */
-export function currentProviderName() {
-  return PROVIDERS[current].name;
+  return withFallback([TENRAI, ANILIST], (p) => p.anime(id, signal), signal);
 }

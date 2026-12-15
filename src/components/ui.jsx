@@ -100,8 +100,41 @@ export function Score({ value }) {
   );
 }
 
+export function formatFans(n) {
+  if (n == null) return null;
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(n >= 10_000_000 ? 0 : 1)}M fans`;
+  if (n >= 1_000) return `${Math.round(n / 1_000)}K fans`;
+  return `${n} fans`;
+}
+
+/** Segmented control for Popular / Hidden gem / Truly niche. */
+export function TierToggle({ tiers, value, onChange, disabled }) {
+  const active = tiers.find((t) => t.id === value);
+  return (
+    <div className="tier-row">
+      <div className="tier-toggle" role="radiogroup" aria-label="Discovery">
+        {tiers.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="radio"
+            aria-checked={value === t.id}
+            className={`tier-option ${value === t.id ? 'active' : ''}`}
+            onClick={() => value !== t.id && onChange(t.id)}
+            disabled={disabled && value !== t.id}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+      {active?.hint && <span className="meta tier-hint">{active.hint}</span>}
+    </div>
+  );
+}
+
 export function AnimeCard({ anime, inWatchlist }) {
   const meta = [anime.type, anime.episodes ? `${anime.episodes} eps` : null, anime.year].filter(Boolean).join(' · ');
+  const fans = formatFans(anime.fans);
   return (
     <Link to={`/anime/${anime.id}`} className="card anime-card">
       <Cover src={anime.image} title={anime.title} className="card-cover" />
@@ -123,6 +156,7 @@ export function AnimeCard({ anime, inWatchlist }) {
         <div className="card-foot">
           <Score value={anime.score} />
           <span className="meta">{meta}</span>
+          {fans && <span className="meta fans">{fans}</span>}
         </div>
       </div>
     </Link>

@@ -1,11 +1,30 @@
 import { useEffect, useMemo, useState } from 'react';
 import { CalendarPlus, Check, RefreshCw } from 'lucide-react';
 import { MOOD_BY_ID, matchMoodsFromText } from '../lib/moods.js';
-import { getTopAnime, recommendForMoods } from '../lib/api.js';
+import { TIERS, getTopAnime, recommendForMoods } from '../lib/api.js';
 import { useMoodLog, useWatchlist } from '../lib/storage.js';
-import { AnimeCard, CloudBubble, CloudInput, ErrorBubble, MoodChips, SkeletonCards, UserBubble } from '../components/ui.jsx';
+import {
+  AnimeCard,
+  CloudBubble,
+  CloudInput,
+  ErrorBubble,
+  MoodChips,
+  SkeletonCards,
+  TierToggle,
+  UserBubble,
+} from '../components/ui.jsx';
 
 const MAX_PAGE = 3;
+const TIER_KEY = 'animood:tier';
+
+function savedTier() {
+  try {
+    const t = localStorage.getItem(TIER_KEY);
+    return TIERS.some((x) => x.id === t) ? t : 'popular';
+  } catch {
+    return 'popular';
+  }
+}
 
 export default function Home() {
   const [chipMood, setChipMood] = useState(null); // a mood id picked from the chips
@@ -15,6 +34,7 @@ export default function Home() {
   const [reload, setReload] = useState(0);
   const [saved, setSaved] = useState(false);
   const [result, setResult] = useState({ status: 'loading', items: [] });
+  const [tier, setTier] = useState(savedTier);
 
   const { items: watchlist } = useWatchlist();
   const { add: addToLog } = useMoodLog();
@@ -36,8 +56,8 @@ export default function Home() {
     (async () => {
       try {
         const items = selectionKey
-          ? await recommendForMoods(selectionKey.split(','), page, controller.signal)
-          : await getTopAnime(page, controller.signal);
+          ? await recommendForMoods(selectionKey.split(','), page, controller.signal, tier)
+          : await getTopAnime(page, controller.signal, tier);
         if (!controller.signal.aborted) setResult({ status: 'done', items });
       } catch (err) {
         if (err.name === 'AbortError' || controller.signal.aborted) return;
@@ -45,7 +65,7 @@ export default function Home() {
       }
     })();
     return () => controller.abort();
-  }, [selectionKey, page, reload]);
+  }, [selectionKey, page, reload, tier]);
 
   function pickChip(mood) {
     setChipMood(mood.id);
@@ -64,6 +84,16 @@ export default function Home() {
     setSaved(false);
   }
 
+  function pickTier(id) {
+    setTier(id);
+    setPage(1);
+    try {
+      localStorage.setItem(TIER_KEY, id);
+    } catch {
+      /* ignore */
+    }
+  }
+
   function shuffle() {
     setPage((p) => (p >= MAX_PAGE ? 1 : p + 1));
   }
@@ -75,11 +105,14 @@ export default function Home() {
   }
 
   const userText = chipMood ? `feeling ${MOOD_BY_ID[chipMood].label.toLowerCase()}` : typed;
+  const tierWord = { popular: 'picks', gem: 'hidden gems', niche: 'niche finds' }[tier];
   const sectionTitle = chipMood
-    ? `${MOOD_BY_ID[chipMood].label} picks`
+    ? `${MOOD_BY_ID[chipMood].label} ${tierWord}`
     : moodIds.length
-      ? `${moodIds.map((id) => MOOD_BY_ID[id].label).join(' + ')} picks`
-      : "Today's picks";
+      ? `${moodIds.map((id) => MOOD_BY_ID[id].label).join(' + ')} ${tierWord}`
+      : tier === 'popular'
+        ? "Today's picks"
+        : `Today's ${tierWord}`;
 
   return (
     <div className="home">
@@ -114,11 +147,13 @@ export default function Home() {
           </div>
         </div>
 
+        <TierToggle tiers={TIERS} value={tier} onChange={pickTier} disabled={result.status === 'loading'} />
+
         {result.status === 'loading' && <SkeletonCards />}
         {result.status === 'error' && <ErrorBubble message={result.message} onRetry={() => setReload((n) => n + 1)} />}
         {result.status === 'done' && result.items.length === 0 && (
           <div className="state">
-            <CloudBubble>Nothing matched that one yet. Try “Show different ones” or another mood.</CloudBubble>
+            <CloudBubble>Nothing matched that one yet. Try another discovery setting, “Show different ones”, or another mood.</CloudBubble>
           </div>
         )}
         {result.status === 'done' && result.items.length > 0 && (
