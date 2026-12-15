@@ -46,7 +46,7 @@ src/
 
 - **Mood → genres.** Each mood in `src/lib/moods.js` lists genre-name sets. Genre names are resolved to MyAnimeList ids at runtime from Jikan's `/genres/anime` endpoint, so the mapping survives id changes. Tweak the sets there to change what a mood recommends.
 - **Rate limits.** Jikan allows roughly 3 requests per second and 60 per minute. All requests go through one queue with spacing, automatic retry on `429`/`5xx`, and a session cache. The first mood search of a visit makes a few extra requests to load the genre lists, so it can take a second or two.
-- **Free text.** Typed descriptions are matched against each mood's name and a list of keywords. If nothing matches, animood says so and shows well-loved picks instead.
+- **Free text.** Typed descriptions are matched against about 1,000 words and phrases per-mood in `src/lib/moodWords.js` (word forms like "exhausted" match "exhaust", and negations like "not happy" are handled). If nothing matches, animood says so and shows well-loved picks instead.
 
 ## Deploying
 
