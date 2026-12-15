@@ -62,6 +62,7 @@ function useStored(key, fallback) {
 const WATCHLIST_KEY = 'animood:watchlist';
 const MOODLOG_KEY = 'animood:moodlog';
 const FEEDBACK_KEY = 'animood:feedback';
+const MAL_KEY = 'animood:mal';
 
 const uid = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 
@@ -177,4 +178,17 @@ export function useFeedback() {
   const reset = useCallback(() => setItems({}), [setItems]);
 
   return { items, rate, reset };
+}
+
+/**
+ * Your imported MyAnimeList list (profile or export file), or null when not connected.
+ * data: { username, source: 'profile' | 'file', importedAt, hideSeen, entries: { id: [status, score] },
+ *         seeds: [{ id, v, genres }] }
+ */
+export function useMal() {
+  const [data, setData] = useStored(MAL_KEY, null);
+  const connect = useCallback((next) => setData({ hideSeen: true, ...next }), [setData]);
+  const setHideSeen = useCallback((hideSeen) => data && setData({ ...data, hideSeen }), [data, setData]);
+  const disconnect = useCallback(() => setData(null), [setData]);
+  return { data, connect, setHideSeen, disconnect };
 }

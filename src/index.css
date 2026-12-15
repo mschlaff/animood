@@ -1164,3 +1164,16 @@ textarea {
     transition: none !important;
   }
 }
+
+/* MyAnimeList connection */
+.mal-panel { margin: 10px 0 4px; display: flex; flex-direction: column; gap: 8px; }
+.mal-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.mal-form { display: flex; flex-wrap: wrap; gap: 8px; }
+.mal-input { flex: 1 1 220px; min-width: 0; padding: 10px 14px; border-radius: 999px; border: 1.5px solid var(--line, #BFE3F8); background: #fff; color: #1B2A4A; font: inherit; }
+.mal-input:focus { outline: 2px solid #1B2A4A; outline-offset: 1px; }
+.mal-switch { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; color: #1B2A4A; }
+.mal-link { display: inline-flex; align-items: center; gap: 4px; }
+.mal-error { margin: 0; padding: 10px 14px; border-radius: 16px; background: #fff2f0; color: #7a2418; }
+.mal-error p { margin: 0 0 4px; }
+.seen-note { margin: 4px 0; }
+.mal-seen { margin: 8px 0; }

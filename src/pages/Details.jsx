@@ -3,7 +3,8 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Bookmark, BookmarkCheck, ChevronLeft, ExternalLink, Heart } from 'lucide-react';
 import { getAnime } from '../lib/api.js';
 import { MOODS, moodsForGenres } from '../lib/moods.js';
-import { useFeedback, useMoodLog, useWatchlist } from '../lib/storage.js';
+import { useFeedback, useMal, useMoodLog, useWatchlist } from '../lib/storage.js';
+import { STATUS_LABEL } from '../lib/mal.js';
 import { Cover, ErrorBubble, FeedbackButtons, MoodChips, Score } from '../components/ui.jsx';
 
 export default function Details() {
@@ -18,6 +19,7 @@ export default function Details() {
   const [logged, setLogged] = useState(false);
 
   const { items: watchlist, add, remove } = useWatchlist();
+  const { data: mal } = useMal();
   const { add: addToLog } = useMoodLog();
   const { items: feedback, rate } = useFeedback();
 
@@ -131,6 +133,13 @@ export default function Details() {
               </button>
             )}
           </section>
+
+          {mal?.entries?.[anime.id] && (
+            <p className="meta mal-seen">
+              On your MyAnimeList: {STATUS_LABEL[mal.entries[anime.id][0]] ?? mal.entries[anime.id][0]}
+              {mal.entries[anime.id][1] ? ` · you scored it ${mal.entries[anime.id][1]}/10` : ''}
+            </p>
+          )}
 
           <section className="rate-row">
             <span className="meta">Does this fit your taste?</span>

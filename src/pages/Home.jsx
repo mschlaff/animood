@@ -2,7 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarPlus, Check, RefreshCw, Sparkles } from 'lucide-react';
 import { MOOD_BY_ID, matchMoodsFromText } from '../lib/moods.js';
 import { TIERS, getTopAnime, recommendForMoods } from '../lib/api.js';
-import { useFeedback, useMoodLog, useWatchlist } from '../lib/storage.js';
+import { useFeedback, useMal, useMoodLog, useWatchlist } from '../lib/storage.js';
+import { seedsAsFeedback, seenIds } from '../lib/mal.js';
+import ConnectMal from '../components/ConnectMal.jsx';
 import { isTuned, personalize, ratingCount, tasteSummary } from '../lib/taste.js';
 import {
   AnimeCard,
@@ -17,6 +19,7 @@ import {
 
 const MAX_PAGE = 3;
 const PAGE_SIZE = 12;
+const HIDE_POOL = 36; // bigger pool when hiding seen shows, so there is still a full page after filtering
 const TUNED_POOL = 24; // once tuned, fetch extra candidates so re-ranking has room to work
 const TIER_KEY = 'animood:tier';
 
@@ -42,12 +45,32 @@ export default function Home() {
   const { items: watchlist } = useWatchlist();
   const { add: addToLog } = useMoodLog();
   const { items: feedback, rate, reset } = useFeedback();
+  const { data: mal } = useMal();
   const [lastHidden, setLastHidden] = useState(null);
   const [confirmReset, setConfirmReset] = useState(false);
 
   // Rankings use the ratings you had when the list loaded, so cards don't shuffle under your finger.
   const feedbackRef = useRef(feedback);
   feedbackRef.current = feedback;
+
+  // Your MyAnimeList scores count as ratings for taste; your own taps win over them.
+  const malSeeds = useMemo(() => seedsAsFeedback(mal?.seeds), [mal]);
+  const taught = useMemo(() => ({ ...malSeeds, ...feedback }), [malSeeds, feedback]);
+  const taughtRef = useRef(taught);
+  taughtRef.current = taught;
+
+  // Shows you've seen: on your MAL list, or marked watching / completed here.
+  const hideSeen = Boolean(mal) && mal.hideSeen !== false;
+  const seenSet = useMemo(() => {
+    const set = hideSeen ? seenIds(mal.entries) : new Set();
+    Object.values(watchlist).forEach((w) => {
+      if (w.status === 'completed' || w.status === 'watching') set.add(String(w.id));
+    });
+    return set;
+  }, [hideSeen, mal, watchlist]);
+  const seenRef = useRef(seenSet);
+  seenRef.current = seenSet;
+  const filtering = hideSeen;
 
   // Which moods drive the recommendations right now?
   const moodIds = useMemo(() => {
@@ -66,21 +89,23 @@ export default function Home() {
     setLastHidden(null);
     (async () => {
       try {
-        const known = feedbackRef.current;
-        const size = isTuned(known) ? TUNED_POOL : PAGE_SIZE;
+        const known = taughtRef.current;
+        const size = filtering ? HIDE_POOL : isTuned(known) ? TUNED_POOL : PAGE_SIZE;
         const ids = selectionKey ? selectionKey.split(',') : [];
         const raw = ids.length
           ? await recommendForMoods(ids, page, controller.signal, tier, size)
           : await getTopAnime(page, controller.signal, tier, size);
-        const items = personalize(raw, known, ids, PAGE_SIZE);
-        if (!controller.signal.aborted) setResult({ status: 'done', items });
+        const unseen = filtering ? raw.filter((a) => !seenRef.current.has(String(a.id))) : raw;
+        const hidden = raw.length - unseen.length;
+        const items = personalize(unseen, known, ids, PAGE_SIZE);
+        if (!controller.signal.aborted) setResult({ status: 'done', items, hidden });
       } catch (err) {
         if (err.name === 'AbortError' || controller.signal.aborted) return;
         setResult({ status: 'error', items: [], message: err.message });
       }
     })();
     return () => controller.abort();
-  }, [selectionKey, page, reload, tier]);
+  }, [selectionKey, page, reload, tier, filtering, mal?.importedAt]);
 
   function pickChip(mood) {
     setChipMood(mood.id);
@@ -142,7 +167,9 @@ export default function Home() {
   // A "Not for me" tap hides the card right away; ranking changes wait for the next load.
   const shown = result.items.filter((a) => feedback[a.id]?.v !== -1);
   const count = ratingCount(feedback);
-  const taste = tasteSummary(feedback, moodIds);
+  const malCount = mal?.seeds?.length ?? 0;
+  const tuned = isTuned(taught);
+  const taste = tasteSummary(taught, moodIds);
 
   const userText = chipMood ? `feeling ${MOOD_BY_ID[chipMood].label.toLowerCase()}` : typed;
   const tierWord = { popular: 'picks', gem: 'hidden gems', niche: 'niche finds' }[tier];
@@ -190,25 +217,32 @@ export default function Home() {
         <TierToggle tiers={TIERS} value={tier} onChange={pickTier} disabled={result.status === 'loading'} />
 
         <div className="taste-row">
-          {count === 0 && (
+          {count === 0 && malCount === 0 && (
             <span className="meta">
               Tap “Fits me” or “Not for me” on picks and animood will learn what you like.
             </span>
           )}
-          {count > 0 && (
+          {(count > 0 || malCount > 0) && (
             <>
               <span className="tag tag-taste" title={taste.likes.length ? `You lean toward: ${taste.likes.join(', ')}` : undefined}>
                 <Sparkles size={13} aria-hidden="true" />
-                {isTuned(feedback) ? 'Tuned to you' : 'Learning your taste'} · {count} rating{count === 1 ? '' : 's'}
+                {tuned ? 'Tuned to you' : 'Learning your taste'} · {count} rating{count === 1 ? '' : 's'}{malCount > 0 ? ` + ${malCount} from MyAnimeList` : ''}
               </span>
-              {isTuned(feedback) && taste.likes.length > 0 && <span className="meta">Leaning toward {taste.likes.join(', ')}</span>}
-              {!isTuned(feedback) && <span className="meta">Rate one more to start tuning picks</span>}
+              {tuned && taste.likes.length > 0 && <span className="meta">Leaning toward {taste.likes.join(', ')}</span>}
+              {!tuned && <span className="meta">Rate one more to start tuning picks</span>}
+              {count > 0 && (
               <button type="button" className="btn btn-ghost btn-xs" onClick={resetTaste} onBlur={() => setConfirmReset(false)}>
                 {confirmReset ? 'Tap again to reset' : 'Reset taste'}
               </button>
+              )}
             </>
           )}
         </div>
+
+        <ConnectMal />
+        {filtering && result.status === 'done' && result.hidden > 0 && (
+          <p className="meta seen-note" role="status">Hid {result.hidden} show{result.hidden === 1 ? '' : 's'} you've already seen.</p>
+        )}
 
         {lastHidden && (
           <p className="undo-note" role="status">

@@ -364,6 +364,13 @@ query ($page: Int, $perPage: Int, $sort: [MediaSort], $genres: [String], $genres
   }
 }`;
 
+const GENRES_QUERY = `
+query ($ids: [Int], $page: Int) {
+  Page(page: $page, perPage: 50) {
+    media(type: ANIME, idMal_in: $ids) { idMal genres tags { name rank isMediaSpoiler } }
+  }
+}`;
+
 const ONE_QUERY = `
 query ($id: Int, $idMal: Int) {
   Media(id: $id, idMal: $idMal, type: ANIME) {${MEDIA_FIELDS} }
@@ -485,6 +492,20 @@ function anilist() {
         size,
       );
     },
+    /** Genres for up to hundreds of MAL ids in batches of 50. Returns Map(malId -> genre names). */
+    async genresByMalIds(ids, signal) {
+      const out = new Map();
+      for (let i = 0; i < ids.length; i += 50) {
+        const data = await gql(GENRES_QUERY, { ids: ids.slice(i, i + 50), page: 1 }, { signal, ttl: 24 * 60 * 60 * 1000 });
+        (data?.Page?.media ?? []).forEach((m) =>
+          out.set(m.idMal, [
+            ...(m.genres ?? []),
+            ...(m.tags ?? []).filter((t) => !t.isMediaSpoiler && t.rank >= 60).slice(0, 3).map((t) => t.name),
+          ]),
+        );
+      }
+      return out;
+    },
     async anime(id, signal) {
       const str = String(id);
       const variables = str.startsWith('al-') ? { id: Number(str.slice(3)) } : { idMal: Number(str) };
@@ -570,4 +591,20 @@ export function recommendForMoods(moodIds, page = 1, signal, tier = 'popular', s
 
 export function getAnime(id, signal) {
   return withFallback([TENRAI, ANILIST], (p) => p.anime(id, signal), signal);
+}
+
+/** Genre names for a batch of MAL ids (used to learn from an imported list). Empty map if AniList is unreachable. */
+export async function getGenresForMalIds(ids, signal) {
+  try {
+    return await ANILIST.genresByMalIds(ids, signal);
+  } catch (err) {
+    if (err.name === 'AbortError' || signal?.aborted) throw err;
+    console.warn(`[animood] genre lookup failed: ${err.message}`);
+    return new Map();
+  }
+}
+
+/** Rate-limited JSON fetch for other modules (no response caching). */
+export function queuedFetchJson(url, init, signal) {
+  return enqueue(() => fetchJson(url, init, signal), signal);
 }

@@ -23,6 +23,8 @@ Anime data comes from [MyAnimeList](https://myanimelist.net) through [Tenrai](ht
 - **Mood timeline**: a weekly strip plus a vertical timeline of check-ins and feelings logged against shows.
 - **No account needed**: your watchlist and timeline are stored in your browser (`localStorage`).
 
+- **Connect MyAnimeList.** Type your username or paste a profile link and animood reads your public anime list. Shows you've already seen are hidden from picks (plan-to-watch stays), and your high and low scores teach the taste model. If the browser blocks the lookup or your list is private, upload your MyAnimeList export (`.xml` or `.xml.gz`) instead. It is read on your device and never uploaded. Your list is stored only in your browser and **Disconnect** removes it.
+
 ## Tech stack
 
 - [Vite](https://vite.dev) + [React](https://react.dev) with [React Router](https://reactrouter.com) (hash routing, so it works on any static host)
