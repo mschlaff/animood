@@ -1718,8 +1718,15 @@ html { scrollbar-color: #a9d3f0 transparent; }
   margin: 0;
   padding: 10px 6px 6px;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  grid-template-columns: repeat(3, 1fr);
   gap: 18px 12px;
+}
+@media (min-width: 760px) {
+  .quiz-grid {
+    grid-template-columns: repeat(5, 1fr);
+    max-width: 760px;
+    margin: 0 auto;
+  }
 }
 .quiz-grid li:nth-child(3n + 1) {
   --tilt: -2deg;

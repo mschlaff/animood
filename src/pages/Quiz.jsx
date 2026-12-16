@@ -7,7 +7,7 @@ import { seriesKey } from '../lib/taste.js';
 import { MIN_PICKS, auraFor, canvasBlob, drawCard, firstEntries, scorePicks } from '../lib/quiz.js';
 import { Cover, ErrorBubble } from '../components/ui.jsx';
 
-const PAGE_SHOWS = 9;
+const PAGE_SHOWS = 15; // 5 rows of 3 on a phone, 3 rows of 5 on a desktop
 
 function shuffle(list) {
   const a = [...list];
@@ -23,18 +23,20 @@ const CATEGORIES = [['energetic'], ['cozy'], ['melancholy'], ['intense'], ['drea
 const PROMPTS = ['Tap anything you love or have watched', 'Ooh, lovely taste so far', 'Halfway there, keep tapping', 'Almost at the clouds', 'Last page, then the big reveal'];
 
 async function loadPages(signal) {
-  const runs = await Promise.allSettled(CATEGORIES.map((ids) => recommendForMoods(ids, 1, signal, 'popular', 12)));
+  const runs = await Promise.allSettled(CATEGORIES.map((ids) => recommendForMoods(ids, 1, signal, 'popular', 20)));
   if (runs.every((r) => r.status === 'rejected')) throw runs[0].reason;
   const taken = new Set();
-  const pages = [];
-  runs.forEach((r) => {
-    if (r.status !== 'fulfilled') return;
-    const list = firstEntries(r.value)
-      .filter((a) => !taken.has(seriesKey(a.title)))
-      .slice(0, PAGE_SHOWS);
-    list.forEach((a) => taken.add(seriesKey(a.title)));
-    if (list.length) pages.push(list);
+  const lists = runs.filter((r) => r.status === 'fulfilled').map((r) => firstEntries(r.value));
+  const pages = lists.map((l) => {
+    const page = l.filter((a) => !taken.has(seriesKey(a.title))).slice(0, PAGE_SHOWS);
+    page.forEach((a) => taken.add(seriesKey(a.title)));
+    return page;
   });
+  // Re-cut into full pages of 15 (category order is kept), so only the very last page can be short.
+  const spare = lists.flat().filter((a, i, all) => !taken.has(seriesKey(a.title)) && all.findIndex((b) => seriesKey(b.title) === seriesKey(a.title)) === i);
+  const flat = [...pages.flat(), ...spare];
+  pages.length = 0;
+  for (let i = 0; i < flat.length; i += PAGE_SHOWS) pages.push(flat.slice(i, i + PAGE_SHOWS));
   if (!pages.length) throw new Error('empty');
   return pages.map(shuffle);
 }

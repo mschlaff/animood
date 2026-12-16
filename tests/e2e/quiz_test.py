@@ -37,13 +37,17 @@ with sync_playwright() as p:
     seen = []
     for step in range(total):
         names = pg.locator(".quiz-name").all_inner_texts(); seen += names
-        check(0 < len(names) <= 9, "page %d shows a handful of shows (%d)" % (step + 1, len(names)))
+        check(len(names) == 15 or (step == total - 1 and 0 < len(names) <= 15), "page %d has a full grid of 15 (%d)" % (step + 1, len(names)))
         if step < total - 1:
             if step < 3: pg.locator(".quiz-tile").first.click()
             pg.get_by_role("button", name="Next").click()
             pg.wait_for_function("t=>document.querySelector('.quiz-step').textContent.startsWith('Page %d')" % (step + 2))
     check(not any(("Season" in n or "Movie" in n or "Final" in n) for n in seen), "no later seasons or sequel movies offered")
     check(len(seen) == len(set(seen)), "no show repeats across pages")
+    pg.set_viewport_size({"width": 1100, "height": 900}); pg.wait_for_timeout(300)
+    check(pg.evaluate("getComputedStyle(document.querySelector('.quiz-grid')).gridTemplateColumns.split(' ').length") == 5, "desktop grid has 5 columns")
+    pg.set_viewport_size({"width": 390, "height": 844}); pg.wait_for_timeout(300)
+    check(pg.evaluate("getComputedStyle(document.querySelector('.quiz-grid')).gridTemplateColumns.split(' ').length") == 3, "phone grid has 3 columns")
     check(not pg.get_by_role("button", name="Previous page").is_disabled(), "can go back")
     check(pg.get_by_role("button", name="Reveal my mood").count() + pg.get_by_role("button", name="Pick 1 more").count() + pg.get_by_role("button", name="Pick 2 more").count() + pg.get_by_role("button", name="Pick 3 more").count() == 1, "last page has the finish button")
     pg.get_by_role("button", name="Previous page").click(); pg.locator(".quiz-tile").first.click()
