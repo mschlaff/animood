@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Cloud, Download, Heart, Moon, RefreshCw, Share2, Sparkles, Star } from 'lucide-react';
 import { MOOD_BY_ID, rankByMood } from '../lib/moods.js';
-import { recommendForMoods } from '../lib/api.js';
+import { getBasicsForMalIds, getGenresForMalIds, recommendForMoods } from '../lib/api.js';
+import { useMal } from '../lib/storage.js';
 import { seriesKey } from '../lib/taste.js';
 import { MIN_PICKS, auraFor, canvasBlob, drawCard, firstEntries, scorePicks } from '../lib/quiz.js';
 import { Cover, ErrorBubble } from '../components/ui.jsx';
@@ -19,24 +20,58 @@ function shuffle(list) {
 }
 
 // Each page leans toward a different feeling. The pages are not named, so people just pick what they know.
-const CATEGORIES = [['energetic'], ['cozy'], ['melancholy'], ['intense'], ['dreamy']];
+const CATEGORIES = [['energetic'], ['cozy'], ['melancholy'], ['intense'], ['dreamy'], ['hopeful'], ['nostalgic']];
+const MAX_PAGES = 5;
+const MINE = 40; // how many of your own best-rated shows to look up
 const PROMPTS = ['Tap anything you love or have watched', 'Ooh, lovely taste so far', 'Halfway there, keep tapping', 'Almost at the clouds', 'Last page, then the big reveal'];
 
-async function loadPages(signal) {
-  const runs = await Promise.allSettled(CATEGORIES.map((ids) => recommendForMoods(ids, 1, signal, 'popular', 20)));
-  if (runs.every((r) => r.status === 'rejected')) throw runs[0].reason;
-  const taken = new Set();
-  const lists = runs.filter((r) => r.status === 'fulfilled').map((r) => firstEntries(r.value));
-  const pages = lists.map((l) => {
-    const page = l.filter((a) => !taken.has(seriesKey(a.title))).slice(0, PAGE_SHOWS);
-    page.forEach((a) => taken.add(seriesKey(a.title)));
-    return page;
+/** Shows from the viewer's imported MyAnimeList (best rated first), so the quiz has some they actually know. */
+async function loadMine(entries, signal) {
+  const ids = Object.entries(entries ?? {})
+    .filter(([, [status]]) => status === 'completed' || status === 'watching')
+    .sort((x, y) => y[1][1] - x[1][1])
+    .slice(0, MINE)
+    .map(([id]) => Number(id));
+  if (!ids.length) return [];
+  try {
+    const [basics, genres] = await Promise.all([getBasicsForMalIds(ids, signal), getGenresForMalIds(ids, signal)]);
+    return firstEntries(
+      ids.filter((id) => basics.has(id)).map((id) => ({ id, title: basics.get(id).title, image: basics.get(id).image, genres: genres.get(id) ?? [], tags: [], synopsis: '', type: 'TV' })),
+    );
+  } catch (err) {
+    if (signal?.aborted) throw err;
+    return []; // AniList down: the quiz still works with the regular shows
+  }
+}
+
+async function loadPages(signal, entries) {
+  const [runs, mine] = await Promise.all([
+    Promise.allSettled(CATEGORIES.map((ids) => recommendForMoods(ids, 1, signal, 'popular', 20))),
+    loadMine(entries, signal),
+  ]);
+  if (runs.every((r) => r.status === 'rejected') && !mine.length) throw runs[0].reason;
+  const taken = new Set(mine.map((a) => seriesKey(a.title)));
+  const others = [];
+  runs.forEach((r) => {
+    if (r.status !== 'fulfilled') return;
+    firstEntries(r.value).forEach((a) => {
+      const k = seriesKey(a.title);
+      if (taken.has(k)) return;
+      taken.add(k);
+      others.push(a);
+    });
   });
-  // Re-cut into full pages of 15 (category order is kept), so only the very last page can be short.
-  const spare = lists.flat().filter((a, i, all) => !taken.has(seriesKey(a.title)) && all.findIndex((b) => seriesKey(b.title) === seriesKey(a.title)) === i);
-  const flat = [...pages.flat(), ...spare];
-  pages.length = 0;
-  for (let i = 0; i < flat.length; i += PAGE_SHOWS) pages.push(flat.slice(i, i + PAGE_SHOWS));
+  // Every third show is one you know (when your list is imported); the rest keep the category order.
+  const flat = [];
+  const m = [...mine];
+  const o = [...others];
+  while (m.length || o.length) {
+    if (m.length) flat.push(m.shift());
+    flat.push(...o.splice(0, 2));
+  }
+  const pages = [];
+  for (let i = 0; i + PAGE_SHOWS <= flat.length && pages.length < MAX_PAGES; i += PAGE_SHOWS) pages.push(flat.slice(i, i + PAGE_SHOWS)); // full pages only
+  if (!pages.length && flat.length) pages.push(flat); // too few shows to fill a page
   if (!pages.length) throw new Error('empty');
   return pages.map(shuffle);
 }
@@ -90,7 +125,7 @@ function Intro({ onStart }) {
       </h1>
       <p className="qz-lead">Tap the shows that make your heart go doki-doki, and we'll tell you which little cloud of feelings is secretly you.</p>
       <button type="button" className="qz-go" onClick={go}>
-        <Sparkles size={20} aria-hidden="true" /> Begin the dreamy quiz
+        <Sparkles size={20} aria-hidden="true" /> Begin the quiz
       </button>
       <p className="qz-fine">About a minute. No sign-up. Ends with a card made for your story.</p>
     </section>
@@ -106,7 +141,7 @@ function Reading() {
         <span className="qz-spark s2" />
         <span className="qz-spark s3" />
       </div>
-      <p className="display">Reading your little clouds<span className="qz-dots" /></p>
+      <p className="display">Finding your mood<span className="qz-dots" /></p>
     </div>
   );
 }
@@ -240,11 +275,13 @@ export default function Quiz() {
   const [picked, setPicked] = useState(() => new Set());
   const [outcome, setOutcome] = useState(null);
   const [reload, setReload] = useState(0);
+  const { data: mal } = useMal();
+  const entries = useRef(mal?.entries); // read once per load, so importing a list mid-quiz doesn't reshuffle the pages
 
   useEffect(() => {
     const ctl = new AbortController();
     setPool({ status: 'loading', pages: [] });
-    loadPages(ctl.signal)
+    loadPages(ctl.signal, entries.current)
       .then((pages) => setPool({ status: 'ready', pages }))
       .catch((err) => !ctl.signal.aborted && setPool({ status: 'error', pages: [], message: err.message }));
     return () => ctl.abort();
