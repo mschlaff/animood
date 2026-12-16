@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Cloud, Download, Heart, Moon, RefreshCw, Share2, Sparkles, Star } from 'lucide-react';
 import { MOOD_BY_ID, rankByMood } from '../lib/moods.js';
-import { getBasicsForMalIds, getGenresForMalIds, recommendForMoods } from '../lib/api.js';
+import { getBasicsForMalIds, getGenresForMalIds, getTopAnime, recommendForMoods } from '../lib/api.js';
 import { useMal } from '../lib/storage.js';
 import { seriesKey } from '../lib/taste.js';
 import { MIN_PICKS, auraFor, canvasBlob, drawCard, firstEntries, scorePicks } from '../lib/quiz.js';
@@ -20,10 +20,18 @@ function shuffle(list) {
 }
 
 // Each page leans toward a different feeling. The pages are not named, so people just pick what they know.
-const CATEGORIES = [['energetic'], ['cozy'], ['melancholy'], ['intense'], ['dreamy'], ['hopeful'], ['nostalgic']];
-const MAX_PAGES = 5;
-const MINE = 40; // how many of your own best-rated shows to look up
-const PROMPTS = ['Tap anything you love or have watched', 'Ooh, lovely taste so far', 'Halfway there, keep tapping', 'Almost at the clouds', 'Last page, then the big reveal'];
+// Where the shows come from: the all-time famous ones, every mood on its own, a few blends, and some lesser-known picks.
+// [moods, tier, page]; no moods means the plain top list.
+const SOURCES = [
+  [[], 'popular', 1], [[], 'popular', 2], [[], 'popular', 3],
+  [['energetic'], 'popular', 1], [['cozy'], 'popular', 1], [['melancholy'], 'popular', 1], [['intense'], 'popular', 1],
+  [['dreamy'], 'popular', 1], [['hopeful'], 'popular', 1], [['nostalgic'], 'popular', 1], [['calm'], 'popular', 1],
+  [['energetic', 'intense'], 'popular', 1], [['cozy', 'dreamy'], 'popular', 1], [['melancholy', 'hopeful'], 'popular', 1],
+  [['energetic'], 'popular', 2], [['intense'], 'popular', 2], [['dreamy'], 'gem', 1], [['melancholy'], 'gem', 1],
+];
+const MAX_PAGES = 10;
+const MINE = 50; // how many of your own best-rated shows to look up (one AniList batch)
+const PROMPTS = ['Tap anything you love or have watched', 'Ooh, lovely taste so far', 'Keep tapping, no rush', 'Good picks, keep going', 'Halfway there', 'Still going strong', 'Plenty more to see', 'Nearly done', 'Almost at the reveal', 'Last page, then the big reveal'];
 
 /** Shows from the viewer's imported MyAnimeList (best rated first), so the quiz has some they actually know. */
 async function loadMine(entries, signal) {
@@ -46,21 +54,22 @@ async function loadMine(entries, signal) {
 
 async function loadPages(signal, entries) {
   const [runs, mine] = await Promise.all([
-    Promise.allSettled(CATEGORIES.map((ids) => recommendForMoods(ids, 1, signal, 'popular', 20))),
+    Promise.allSettled(SOURCES.map(([ids, tier, page]) => (ids.length ? recommendForMoods(ids, page, signal, tier, 20) : getTopAnime(page, signal, tier, 24)))),
     loadMine(entries, signal),
   ]);
   if (runs.every((r) => r.status === 'rejected') && !mine.length) throw runs[0].reason;
   const taken = new Set(mine.map((a) => seriesKey(a.title)));
+  const lists = runs.filter((r) => r.status === 'fulfilled').map((r) => firstEntries(r.value));
   const others = [];
-  runs.forEach((r) => {
-    if (r.status !== 'fulfilled') return;
-    firstEntries(r.value).forEach((a) => {
-      const k = seriesKey(a.title);
-      if (taken.has(k)) return;
-      taken.add(k);
+  for (let i = 0; lists.some((l) => i < l.length); i++) {
+    // one show from each source in turn, so every page mixes different feelings
+    lists.forEach((l) => {
+      const a = l[i];
+      if (!a || taken.has(seriesKey(a.title))) return;
+      taken.add(seriesKey(a.title));
       others.push(a);
     });
-  });
+  }
   // Every third show is one you know (when your list is imported); the rest keep the category order.
   const flat = [];
   const m = [...mine];

@@ -11,8 +11,7 @@ def tenrai(route):
     url = route.request.url
     if "/genres/anime" in url: body = {"data": [{"mal_id": n, "name": g} for n, g in [(1, "Action"), (4, "Comedy"), (8, "Drama"), (10, "Fantasy"), (36, "Slice of Life")]]}
     else:
-        g = int(url.split("genres=")[1].split("&")[0].replace("%2C", ",").split(",")[0]) if "genres=" in url else 0
-        body = {"data": [item(1000 * (g + 1) + i, "Other %d-%d" % (g, i), 2010 + i) for i in range(20)], "pagination": {"has_next_page": False}}
+        body = {"data": [item((hash(url) % 100000) * 100 + i, "Other %d-%d" % (hash(url) % 100000, i), 2010 + i) for i in range(24)], "pagination": {"has_next_page": False}}
     route.fulfill(status=200, content_type="application/json", headers=H, body=json.dumps(body))
 
 def anilist(route):
@@ -22,7 +21,7 @@ def anilist(route):
     media = [{"id": i, "idMal": i, "title": {"english": "Mine " + chr(97 + i // 26) + chr(97 + i % 26) + "xyz"}, "coverImage": {"large": "https://cdn.myanimelist.net/m/%d.webp" % i}, "episodes": 12, "genres": ["Slice of Life"], "tags": []} for i in ids]
     route.fulfill(status=200, content_type="application/json", headers={"access-control-allow-origin": "*"}, body=json.dumps({"data": {"Page": {"media": media}}}))
 
-ENTRIES = {str(i): ["completed", 10 - (i % 5), 12] for i in range(1, 31)}
+ENTRIES = {str(i): ["completed", 10 - (i % 5), 12] for i in range(1, 51)}
 with sync_playwright() as p:
     b = p.chromium.launch(); pg = b.new_page(viewport={"width": 390, "height": 844}); errs = []
     pg.on("pageerror", lambda e: errs.append(str(e)))
@@ -39,6 +38,6 @@ with sync_playwright() as p:
         check(n >= 3, "page %d has shows from your list (%d)" % (step + 1, n))
         if step < total - 1:
             pg.get_by_role("button", name="Next").click(); pg.wait_for_function("t=>document.querySelector('.quiz-step').textContent.startsWith('Page %d')" % (step + 2))
-    check(total == 5, "five full pages (%d)" % total)
+    check(total == 10, "ten full pages (%d)" % total)
     check(not errs, "no errors %s" % errs); b.close()
 print("\nALL PASS" if not problems else "\nFAILED %d" % len(problems)); sys.exit(1 if problems else 0)

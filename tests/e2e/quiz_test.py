@@ -14,7 +14,7 @@ def tenrai(route):
     else:
         g = int(url.split("genres=")[1].split("&")[0].replace("%2C", ",").split(",")[0]) if "genres=" in url else 0
         base = 100 * (g + 1)
-        data = [item(base + i, "Show %d-%d" % (g, i), 2010 + i) for i in range(10)]
+        data = [item(base + i, "Show %d-%d" % (hash(url) % 100000, i), 2010 + i) for i in range(24)]
         data += [item(base + 50, "Show %d-0 Season 2" % g, 2015), item(base + 51, "Show %d-0 the Movie" % g, 2012, "Movie"), item(base + 52, "Show %d-1 2nd Season" % g, 2020), item(base + 53, "Show %d-1 Final Season" % g, 2022)]
         body = {"data": data, "pagination": {"has_next_page": False}}
     route.fulfill(status=200, content_type="application/json", headers=H, body=json.dumps(body))
