@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Cloud, LogOut, RefreshCw, UserRound, X } from 'lucide-react';
-import { cloudEnabled, signIn, signOut, signUp, syncNow, useCloud } from '../lib/sync.js';
+import { useNavigate } from 'react-router-dom';
+import { LogIn, LogOut, UserRound, X } from 'lucide-react';
+import Avatar, { displayName } from './Avatar.jsx';
+import { useProfile } from '../lib/storage.js';
+import { cloudEnabled, signIn, signOut, signUp, useCloud } from '../lib/sync.js';
 
-const SYNC_TEXT = { idle: 'Ready', syncing: 'Saving…', saved: 'Saved to your account', error: 'Not saved' };
-
-function AuthDialog({ onClose }) {
+export function AuthDialog({ onClose }) {
   const [mode, setMode] = useState('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -82,40 +83,59 @@ function AuthDialog({ onClose }) {
   );
 }
 
+/** Header avatar: opens a small menu with Profile and Log in / Sign out. */
 export default function Account() {
   const cloud = useCloud();
-  const [dialog, setDialog] = useState(false);
+  const { profile } = useProfile();
   const [menu, setMenu] = useState(false);
+  const [dialog, setDialog] = useState(false);
+  const ref = useRef(null);
+  const nav = useNavigate();
 
-  if (!cloudEnabled || cloud.status === 'loading') return null;
+  useEffect(() => {
+    if (!menu) return undefined;
+    const close = (e) => (e.type === 'keydown' ? e.key === 'Escape' && setMenu(false) : !ref.current?.contains(e.target) && setMenu(false));
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', close);
+    return () => {
+      document.removeEventListener('mousedown', close);
+      document.removeEventListener('keydown', close);
+    };
+  }, [menu]);
 
-  if (cloud.status !== 'in') {
-    return (
-      <>
-        <button type="button" className="btn btn-soft account-btn" onClick={() => setDialog(true)}>
-          <UserRound size={15} /> Log in
-        </button>
-        {dialog && <AuthDialog onClose={() => setDialog(false)} />}
-      </>
-    );
-  }
+  if (cloudEnabled && cloud.status === 'loading') return null;
+  const signedIn = cloud.status === 'in';
+  const email = cloud.user?.email;
+  const name = displayName(profile, email);
 
   return (
-    <div className="account">
-      <button type="button" className="btn btn-soft account-btn" onClick={() => setMenu((v) => !v)} aria-expanded={menu} aria-label="Account">
-        <Cloud size={15} /> <span className="account-email">{cloud.user.email}</span>
+    <div className="account" ref={ref}>
+      <button type="button" className="avatar-btn" onClick={() => setMenu((v) => !v)} aria-expanded={menu} aria-haspopup="menu" aria-label="Account menu">
+        <Avatar name={name} color={profile.color} size={36} />
       </button>
       {menu && (
         <div className="account-menu card" role="menu">
-          <p className="meta" role="status">{cloud.error || SYNC_TEXT[cloud.sync]}</p>
-          <button type="button" className="btn btn-ghost btn-xs" onClick={syncNow} disabled={cloud.sync === 'syncing'}>
-            <RefreshCw size={13} /> Sync now
+          <div className="account-who">
+            <strong>{name || 'Guest'}</strong>
+            <span className="meta">{signedIn ? email : 'Saved on this device only'}</span>
+          </div>
+          <button type="button" role="menuitem" className="menu-item" onClick={() => { setMenu(false); nav('/profile'); }}>
+            <UserRound size={15} /> Profile
           </button>
-          <button type="button" className="btn btn-ghost btn-xs" onClick={() => { setMenu(false); signOut(); }}>
-            <LogOut size={13} /> Log out
-          </button>
+          {signedIn ? (
+            <button type="button" role="menuitem" className="menu-item" onClick={() => { setMenu(false); signOut(); }}>
+              <LogOut size={15} /> Sign out
+            </button>
+          ) : (
+            cloudEnabled && (
+              <button type="button" role="menuitem" className="menu-item" onClick={() => { setMenu(false); setDialog(true); }}>
+                <LogIn size={15} /> Log in or sign up
+              </button>
+            )
+          )}
         </div>
       )}
+      {dialog && <AuthDialog onClose={() => setDialog(false)} />}
     </div>
   );
 }

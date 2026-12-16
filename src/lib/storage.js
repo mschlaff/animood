@@ -78,6 +78,7 @@ const WATCHLIST_KEY = 'animood:watchlist';
 const MOODLOG_KEY = 'animood:moodlog';
 const FEEDBACK_KEY = 'animood:feedback';
 const MAL_KEY = 'animood:mal';
+const PROFILE_KEY = 'animood:profile';
 
 const uid = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 
@@ -224,4 +225,12 @@ export function useMal() {
   const setHideSeen = useCallback((hideSeen) => data && setData({ ...data, hideSeen }), [data, setData]);
   const disconnect = useCallback(() => setData(null), [setData]);
   return { data, connect, setHideSeen, disconnect };
+}
+
+const NO_PROFILE = {};
+/** Display name and avatar colour. Works signed out too (stays on this device). */
+export function useProfile() {
+  const [profile, setProfile] = useStored(PROFILE_KEY, NO_PROFILE);
+  const update = useCallback((patch) => setProfile({ ...profile, ...patch, updatedAt: new Date().toISOString() }), [profile, setProfile]);
+  return { profile, update };
 }

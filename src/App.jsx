@@ -7,6 +7,7 @@ import Home from './pages/Home.jsx';
 import Details from './pages/Details.jsx';
 import Watchlist from './pages/Watchlist.jsx';
 import Timeline from './pages/Timeline.jsx';
+import Profile from './pages/Profile.jsx';
 
 const NAV = [
   { to: '/', label: 'Home', Icon: HomeIcon, end: true },
@@ -60,6 +61,7 @@ export default function App() {
           <Route path="/anime/:id" element={<Details />} />
           <Route path="/watchlist" element={<Watchlist />} />
           <Route path="/timeline" element={<Timeline />} />
+          <Route path="/profile" element={<Profile />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
@@ -78,7 +80,7 @@ export default function App() {
         <a href="https://anilist.co" target="_blank" rel="noreferrer">
           AniList
         </a>
-        . Your watchlist and timeline are stored only in this browser.
+        .
       </footer>
 
       <nav className="nav nav-bottom" aria-label="Primary">

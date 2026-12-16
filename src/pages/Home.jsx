@@ -4,7 +4,7 @@ import { MOOD_BY_ID, matchMoodsFromText } from '../lib/moods.js';
 import { TIERS, getTopAnime, recommendForMoods } from '../lib/api.js';
 import { useFeedback, useMal, useMoodLog, useWatchlist } from '../lib/storage.js';
 import { seedsAsFeedback, seenIds } from '../lib/mal.js';
-import ConnectMal from '../components/ConnectMal.jsx';
+import { Link } from 'react-router-dom';
 import { blockedSeries, isRejected, isTuned, personalize, ratingCount, tasteSummary } from '../lib/taste.js';
 import {
   AnimeCard,
@@ -209,8 +209,8 @@ export default function Home() {
                 {saved ? 'Saved to timeline' : 'Save to timeline'}
               </button>
             )}
-            <button type="button" className="btn btn-soft" onClick={shuffle} disabled={result.status === 'loading'}>
-              <RefreshCw size={15} /> Show different ones
+            <button type="button" className="btn btn-soft" onClick={shuffle} disabled={result.status === 'loading'} aria-label="Show different ones"> 
+              <RefreshCw size={15} /> <span className="btn-label">Show different ones</span>
             </button>
           </div>
         </div>
@@ -220,7 +220,8 @@ export default function Home() {
         <div className="taste-row">
           {count === 0 && malCount === 0 && (
             <span className="meta">
-              Tap “Fits me” or “Not for me” on picks and animood will learn what you like.
+              Tap “Fits me” or “Not for me” to teach animood your taste.{' '}
+              {!mal && <Link to="/profile">Connect MyAnimeList</Link>}
             </span>
           )}
           {(count > 0 || malCount > 0) && (
@@ -240,9 +241,10 @@ export default function Home() {
           )}
         </div>
 
-        <ConnectMal />
         {filtering && result.status === 'done' && result.hidden > 0 && (
-          <p className="meta seen-note" role="status">Hid {result.hidden} show{result.hidden === 1 ? '' : 's'} you've already seen.</p>
+          <p className="meta seen-note" role="status">
+            Hid {result.hidden} show{result.hidden === 1 ? '' : 's'} you've already seen. <Link to="/profile">Manage</Link>
+          </p>
         )}
 
         {lastHidden && (

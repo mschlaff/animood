@@ -1193,3 +1193,37 @@ textarea {
 .auth-form input { padding: 10px 14px; border-radius: 14px; border: 1.5px solid #BFE3F8; font: inherit; background: #fff; color: #1B2A4A; }
 .auth-form input:focus { outline: 2px solid #1B2A4A; outline-offset: 1px; }
 .auth-notice { padding: 10px 14px; border-radius: 16px; background: #eaf6ff; color: #1B2A4A; }
+
+/* Header avatar + menu */
+.avatar { display: inline-grid; place-items: center; border-radius: 50%; color: #fff; font-weight: 700; font-family: var(--display, inherit); flex: none; box-shadow: 0 0 0 2px #fff, 0 1px 6px rgba(27, 42, 74, 0.25); }
+.avatar-btn { display: grid; place-items: center; padding: 2px; border: 0; background: none; border-radius: 50%; cursor: pointer; }
+.avatar-btn:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
+.account-menu { min-width: 220px; padding: 8px; gap: 2px; align-items: stretch; }
+.account-who { display: flex; flex-direction: column; padding: 6px 10px 8px; border-bottom: 1px solid #e3f1fb; margin-bottom: 4px; overflow-wrap: anywhere; }
+.menu-item { display: flex; align-items: center; gap: 8px; padding: 9px 10px; border: 0; background: none; border-radius: 10px; font: inherit; font-weight: 600; color: var(--navy); cursor: pointer; text-align: left; }
+.menu-item:hover, .menu-item:focus-visible { background: #eaf6ff; outline: none; }
+
+/* Profile page */
+.profile { display: flex; flex-direction: column; gap: 16px; max-width: 640px; margin: 0 auto; }
+.profile .page-header { margin-bottom: 0; }
+.profile-section { display: flex; flex-direction: column; gap: 12px; padding: 18px; }
+.profile-section .section-title { margin: 0; font-size: 18px; }
+.profile-section p { margin: 0; }
+.profile-id { display: flex; align-items: center; gap: 14px; }
+.profile-name { font-size: 20px; }
+.field { display: flex; flex-direction: column; gap: 6px; font-weight: 600; color: var(--navy); }
+.field input { padding: 10px 14px; border-radius: 14px; border: 1.5px solid #bfe3f8; font: inherit; background: #fff; color: var(--navy); }
+.field input:focus { outline: 2px solid var(--navy); outline-offset: 1px; }
+.swatches { display: flex; flex-wrap: wrap; gap: 9px; }
+.swatch { width: 30px; height: 30px; border-radius: 50%; border: 0; cursor: pointer; box-shadow: 0 0 0 2px #fff, 0 0 0 3px #bfe3f8; }
+.swatch.on { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--navy); }
+.swatch:focus-visible { outline: 2px solid var(--navy); outline-offset: 4px; }
+.profile .mal-panel { margin: 0; }
+
+/* Calmer Home on phones */
+@media (max-width: 560px) {
+  .btn-label { display: none; }
+  .section-bar { margin-bottom: 10px; }
+  .account-menu { right: -4px; }
+}
+.seen-note a, .taste-row a { color: var(--navy); font-weight: 600; }

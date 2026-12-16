@@ -11,7 +11,7 @@ const URL = import.meta.env.VITE_SUPABASE_URL;
 const ANON = import.meta.env.VITE_SUPABASE_ANON_KEY;
 export const cloudEnabled = Boolean(URL && ANON);
 
-export const SYNC_KEYS = ['animood:watchlist', 'animood:moodlog', 'animood:feedback', 'animood:mal'];
+export const SYNC_KEYS = ['animood:watchlist', 'animood:moodlog', 'animood:feedback', 'animood:mal', 'animood:profile'];
 
 const supabase = cloudEnabled
   ? createClient(URL, ANON, { auth: { flowType: 'pkce', persistSession: true, autoRefreshToken: true } })
@@ -35,6 +35,11 @@ export const MERGE = {
     const byId = new Map();
     [...remote, ...local].forEach((e) => byId.set(e.id, e));
     return [...byId.values()].sort((a, b) => (a.at < b.at ? 1 : -1));
+  },
+  'animood:profile': (local, remote) => {
+    if (!local) return remote ?? null;
+    if (!remote) return local;
+    return (local.updatedAt ?? '') >= (remote.updatedAt ?? '') ? local : remote;
   },
   'animood:mal': (local, remote) => {
     if (!local) return remote ?? null;
@@ -130,6 +135,11 @@ export async function signUp(email, password) {
 
 export async function signIn(email, password) {
   const { error } = await supabase.auth.signInWithPassword({ email, password });
+  return error ? { ok: false, error: friendly(error) } : { ok: true };
+}
+
+export async function changePassword(password) {
+  const { error } = await supabase.auth.updateUser({ password });
   return error ? { ok: false, error: friendly(error) } : { ok: true };
 }
 
