@@ -132,7 +132,7 @@ function Intro({ onStart }) {
   );
 }
 
-function Reading() {
+function Reading({ text = 'Finding your mood' }) {
   return (
     <div className="qz-reading" role="status">
       <div className="qz-orbit" aria-hidden="true">
@@ -141,7 +141,7 @@ function Reading() {
         <span className="qz-spark s2" />
         <span className="qz-spark s3" />
       </div>
-      <p className="display">Finding your mood<span className="qz-dots" /></p>
+      <p className="display">{text}<span className="qz-dots" /></p>
     </div>
   );
 }
@@ -314,7 +314,7 @@ export default function Quiz() {
   return (
     <section className="qz-pick">
       {pool.status === 'error' && <ErrorBubble message={pool.message} onRetry={() => setReload((n) => n + 1)} />}
-      {pool.status === 'loading' && <Reading />}
+      {pool.status === 'loading' && <Reading text="Loading shows" />}
       {pool.status === 'ready' && (
         <>
           <header className="qz-head">
