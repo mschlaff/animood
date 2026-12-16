@@ -2,15 +2,17 @@ import { useEffect } from 'react';
 import { cloudDiagnostic } from './lib/sync.js';
 import Account from './components/Account.jsx';
 import { Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom';
-import { Bookmark, Clock, Home as HomeIcon, Moon } from 'lucide-react';
+import { Bookmark, Clock, Home as HomeIcon, Moon, Sparkles } from 'lucide-react';
 import Home from './pages/Home.jsx';
 import Details from './pages/Details.jsx';
 import Watchlist from './pages/Watchlist.jsx';
 import Timeline from './pages/Timeline.jsx';
 import Profile from './pages/Profile.jsx';
+import Quiz from './pages/Quiz.jsx';
 
 const NAV = [
   { to: '/', label: 'Home', Icon: HomeIcon, end: true },
+  { to: '/quiz', label: 'Quiz', Icon: Sparkles },
   { to: '/watchlist', label: 'Watchlist', Icon: Bookmark },
   { to: '/timeline', label: 'Timeline', Icon: Clock },
 ];
@@ -69,6 +71,7 @@ export default function App() {
           <Route path="/anime/:id" element={<Details />} />
           <Route path="/watchlist" element={<Watchlist />} />
           <Route path="/timeline" element={<Timeline />} />
+          <Route path="/quiz" element={<Quiz />} />
           <Route path="/profile" element={<Profile />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
