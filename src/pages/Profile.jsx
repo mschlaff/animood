@@ -5,7 +5,7 @@ import Avatar, { AVATAR_COLORS, displayName } from '../components/Avatar.jsx';
 import ConnectMal from '../components/ConnectMal.jsx';
 import { AuthDialog } from '../components/Account.jsx';
 import { useFeedback, useMoodLog, useProfile, useWatchlist } from '../lib/storage.js';
-import { changePassword, cloudEnabled, signOut, syncNow, useCloud } from '../lib/sync.js';
+import { changePassword, cloudEnabled, deleteAccount, signOut, syncNow, useCloud } from '../lib/sync.js';
 import { SYNC_KEYS } from '../lib/sync.js';
 import { readKey } from '../lib/storage.js';
 
@@ -53,6 +53,44 @@ function PasswordForm() {
       <div className="row">
         <button type="submit" className="btn btn-primary btn-xs">Save password</button>
         <button type="button" className="btn btn-ghost btn-xs" onClick={() => setOpen(false)}>Cancel</button>
+      </div>
+    </form>
+  );
+}
+
+function DeleteAccount() {
+  const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  async function submit(e) {
+    e.preventDefault();
+    setBusy(true);
+    const res = await deleteAccount();
+    setBusy(false);
+    if (!res.ok) setError(res.error);
+  }
+
+  if (!open) {
+    return (
+      <div>
+        <button type="button" className="btn btn-ghost btn-xs danger" onClick={() => setOpen(true)}>Delete account</button>
+      </div>
+    );
+  }
+  return (
+    <form className="auth-form danger-box" onSubmit={submit}>
+      <p className="meta">
+        This permanently deletes your account and the copy of your data saved with it. Anything on this device stays here. Type <strong>delete</strong> to confirm.
+      </p>
+      <input aria-label="Type delete to confirm" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" />
+      {error && <p className="mal-error" role="alert">{error}</p>}
+      <div className="row">
+        <button type="submit" className="btn btn-primary btn-xs danger-btn" disabled={busy || typed.trim().toLowerCase() !== 'delete'}>
+          {busy ? 'Deleting…' : 'Delete my account'}
+        </button>
+        <button type="button" className="btn btn-ghost btn-xs" onClick={() => { setOpen(false); setTyped(''); setError(''); }}>Cancel</button>
       </div>
     </form>
   );
@@ -128,6 +166,7 @@ export default function Profile() {
               <button type="button" className="btn btn-soft btn-xs" onClick={signOut}><LogOut size={13} /> Sign out</button>
             </div>
             <PasswordForm />
+            <DeleteAccount />
           </>
         ) : cloudEnabled ? (
           <>

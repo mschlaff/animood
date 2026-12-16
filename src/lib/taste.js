@@ -1,3 +1,4 @@
+import { MOOD_FIT_WEIGHT } from './moods.js';
 // Learns your taste from "Fits me" / "Not for me" taps. Everything stays in the browser.
 //
 // Each rating stores the show's genres and the mood you were in. From those we compute an
@@ -140,7 +141,7 @@ export function personalize(items, feedback, moodIds = [], size = 12) {
   const { aff, labels } = buildAffinity(feedback, moodIds);
   return visible
     .map((anime) => {
-      const base = (anime.score ?? 7) / 10;
+      const base = (anime.score ?? 7) / 10 + MOOD_FIT_WEIGHT * (anime.fit ?? 0);
       const loved = feedback[anime.id]?.v === 1;
       const rank = base + RANK_WEIGHT * affinityOf(anime, aff) - (loved ? ALREADY_LOVED_PENALTY : 0);
       return { anime, rank, reason: loved ? null : reasonFor(anime, aff, labels) };

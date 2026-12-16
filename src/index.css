@@ -1443,3 +1443,31 @@ html { scrollbar-color: #a9d3f0 transparent; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* Where to watch + mood-fit chip */
+.watch-panel { display: flex; flex-direction: column; gap: 10px; padding: 16px 18px; margin-bottom: 14px; }
+.watch-panel .section-title { margin: 0; font-size: 18px; }
+.watch-panel p { margin: 0; }
+.watch-links { display: flex; flex-wrap: wrap; gap: 8px; }
+.tag-why { background: #fff3c9; }
+
+/* Mood insights */
+.insights { display: flex; flex-direction: column; gap: 14px; padding: 18px; margin-bottom: 16px; }
+.insights p, .insights ul { margin: 0; }
+.insights-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.insights .section-title { font-size: 18px; margin: 0; }
+.insight-line { font-weight: 700; }
+.insight-sub { margin: 0 0 6px; font-family: var(--font-display); font-size: 15px; color: var(--soft); }
+.tag-streak { display: inline-flex; align-items: center; gap: 4px; background: #fff3c9; }
+.mood-bars, .likes-by-mood { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.mood-bars li { display: grid; grid-template-columns: 84px 1fr 24px; align-items: center; gap: 10px; }
+.bar-label { font-weight: 600; font-size: 13px; }
+.bar-track { height: 12px; border-radius: 12px; background: var(--sky); overflow: hidden; box-shadow: inset 0 2px 3px rgba(111, 168, 220, 0.25); }
+.bar-fill { display: block; height: 100%; border-radius: 12px; }
+.bar-count { font-weight: 700; font-size: 13px; text-align: right; }
+.mal-steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+.mal-steps code { background: var(--sky); padding: 1px 6px; border-radius: 8px; font-size: 12.5px; }
+.danger { color: #a3342a; }
+.danger-box { padding: 12px 14px; border-radius: 18px; background: #fff2f0; }
+.danger-box input { padding: 8px 12px; border-radius: 12px; border: 2px solid #f1c4bf; font: inherit; background: #fff; }
+.btn-primary.danger-btn { background: #b3392e; box-shadow: inset 0 2px 0 rgba(255,255,255,.25), 0 4px 0 #7d241c; }

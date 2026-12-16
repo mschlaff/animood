@@ -197,6 +197,11 @@ const MAL_MEMBERS = {
   niche: { min: 500, max: 30000 },
 };
 
+function dedupeLinks(links) {
+  const seen = new Set();
+  return links.filter((l) => l.url && l.name && !seen.has(l.name) && seen.add(l.name));
+}
+
 function jikanCompatible(name, base) {
   function get(path, params = {}, { signal, ttl = 10 * 60 * 1000 } = {}) {
     const qs = new URLSearchParams();
@@ -223,6 +228,8 @@ function jikanCompatible(name, base) {
       type: a.type ?? null,
       synopsis: a.synopsis ?? '',
       genres: [...(a.genres ?? []), ...(a.themes ?? [])].map((g) => g.name),
+      tags: (a.demographics ?? []).map((g) => g.name),
+      streaming: dedupeLinks((a.streaming ?? []).map((l) => ({ name: l.name, url: l.url }))),
       studios: (a.studios ?? []).map((s) => s.name),
       url: a.url ?? (a.mal_id ? `https://myanimelist.net/anime/${a.mal_id}` : null),
     };
@@ -352,7 +359,8 @@ const ANILIST_TIER = {
 const MEDIA_FIELDS = `
   id idMal title { romaji english native } coverImage { extraLarge large }
   averageScore popularity episodes seasonYear status format description(asHtml: false)
-  genres tags { name rank isMediaSpoiler } studios(isMain: true) { nodes { name } } siteUrl`;
+  genres tags { name rank isMediaSpoiler } studios(isMain: true) { nodes { name } } siteUrl
+  externalLinks { site url type isDisabled }`;
 
 const LIST_QUERY = `
 query ($page: Int, $perPage: Int, $sort: [MediaSort], $genres: [String], $genresNot: [String],
@@ -422,6 +430,10 @@ function normalizeAniList(m) {
       ...(m.genres ?? []),
       ...(m.tags ?? []).filter((t) => !t.isMediaSpoiler && t.rank >= 60).slice(0, 3).map((t) => t.name),
     ],
+    tags: (m.tags ?? []).filter((t) => !t.isMediaSpoiler && t.rank >= 50).slice(0, 14).map((t) => t.name),
+    streaming: dedupeLinks(
+      (m.externalLinks ?? []).filter((l) => l.type === 'STREAMING' && !l.isDisabled && l.url).map((l) => ({ name: l.site, url: l.url })),
+    ),
     studios: (m.studios?.nodes ?? []).map((s) => s.name),
     url: m.idMal ? `https://myanimelist.net/anime/${m.idMal}` : m.siteUrl,
   };
@@ -616,6 +628,12 @@ export function getAnime(id, signal) {
   return withFallback([TENRAI, ANILIST], (p) => p.anime(id, signal), signal);
 }
 
+/** Where to watch: streaming links for a show (AniList knows them even when the main provider doesn't). */
+export async function getStreamingLinks(id, signal) {
+  const anime = await ANILIST.anime(id, signal);
+  return anime.streaming ?? [];
+}
+
 /** Title / cover / episodes for MAL ids (used to fill the watchlist from an imported list). Throws if AniList is unreachable. */
 export function getBasicsForMalIds(ids, signal, onProgress) {
   return ANILIST.basicsByMalIds(ids, signal, onProgress);
@@ -630,9 +648,4 @@ export async function getGenresForMalIds(ids, signal) {
     console.warn(`[animood] genre lookup failed: ${err.message}`);
     return new Map();
   }
-}
-
-/** Rate-limited JSON fetch for other modules (no response caching). */
-export function queuedFetchJson(url, init, signal) {
-  return enqueue(() => fetchJson(url, init, signal), signal);
 }

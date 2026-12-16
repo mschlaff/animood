@@ -178,6 +178,7 @@ export function AnimeCard({ anime, inWatchlist, rating, onRate }) {
             ))}
           </div>
           {anime.reason && <span className="tag tag-reason">{anime.reason}</span>}
+          {anime.why && !anime.reason && <span className="tag tag-why">{anime.why}</span>}
           <p className="card-blurb">{anime.synopsis || 'No synopsis yet.'}</p>
           <div className="card-foot">
             <Score value={anime.score} />

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarPlus, Check, RefreshCw, Sparkles } from 'lucide-react';
-import { MOOD_BY_ID, matchMoodsFromText } from '../lib/moods.js';
+import { rankByMood, MOOD_BY_ID, matchMoodsFromText } from '../lib/moods.js';
 import { TIERS, getTopAnime, recommendForMoods } from '../lib/api.js';
 import { useFeedback, useMal, useMoodLog, useWatchlist } from '../lib/storage.js';
 import { seedsAsFeedback, seenIds } from '../lib/mal.js';
@@ -90,14 +90,14 @@ export default function Home() {
     (async () => {
       try {
         const known = taughtRef.current;
-        const size = filtering ? HIDE_POOL : isTuned(known) ? TUNED_POOL : PAGE_SIZE;
         const ids = selectionKey ? selectionKey.split(',') : [];
+        const size = filtering ? HIDE_POOL : isTuned(known) || ids.length ? TUNED_POOL : PAGE_SIZE;
         const raw = ids.length
           ? await recommendForMoods(ids, page, controller.signal, tier, size)
           : await getTopAnime(page, controller.signal, tier, size);
         const unseen = filtering ? raw.filter((a) => !seenRef.current.has(String(a.id))) : raw;
         const hidden = raw.length - unseen.length;
-        const items = personalize(unseen, known, ids, PAGE_SIZE);
+        const items = personalize(rankByMood(unseen, ids), known, ids, PAGE_SIZE);
         if (!controller.signal.aborted) setResult({ status: 'done', items, hidden });
       } catch (err) {
         if (err.name === 'AbortError' || controller.signal.aborted) return;

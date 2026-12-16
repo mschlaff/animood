@@ -1,21 +1,12 @@
-// Read a MyAnimeList list so animood can skip what you've seen and learn from what you rated.
+// Read your MyAnimeList list so animood can skip what you've seen and learn from what you rated.
 //
-// Two ways in:
-//  1. A public profile: type a username or paste a profile link. We ask MyAnimeList's own
-//     public list endpoint straight from the browser. MyAnimeList may refuse cross-site
-//     requests, in which case readPublicList() fails with kind "unreachable".
-//  2. Your list export (MyAnimeList > Export My List), a .xml or .xml.gz file read locally.
-//     Nothing is uploaded anywhere.
-//
-// Both produce the same compact shape: { [malId]: { s: status, sc: score, g?: genres } }.
+// Browsers don't let a website read a MyAnimeList profile directly, so the way in is your
+// list export (MyAnimeList > Export My List), a .xml or .xml.gz file read on your device.
+// Nothing is uploaded anywhere. The result is { [malId]: { s: status, sc: score, p: episodes } }.
 
-import { getBasicsForMalIds, getGenresForMalIds, queuedFetchJson } from './api.js';
+import { getBasicsForMalIds, getGenresForMalIds } from './api.js';
 
 export const EXPORT_URL = 'https://myanimelist.net/panel.php?go=export';
-
-const NAME_RE = /^[A-Za-z0-9_-]{2,16}$/;
-const PAGE = 300;
-const MAX_ITEMS = 12000;
 
 export const STATUS_LABEL = {
   watching: 'Watching',
@@ -41,77 +32,15 @@ export function normalizeStatus(value) {
   return null;
 }
 
-/** Accepts "name", "@name", or any myanimelist.net profile / list link. Returns the username or null. */
-export function parseMalUsername(input) {
-  const raw = String(input ?? '').trim();
-  if (!raw) return null;
-  const link = raw.match(/myanimelist\.net\/(?:profile|animelist|mangalist|history|reviews|blog)\/([^/?#\s]+)/i);
-  let name = link ? link[1] : raw;
-  if (!link && /[/.\s:]/.test(raw.replace(/^@/, ''))) return null; // looks like some other URL or sentence
-  try {
-    name = decodeURIComponent(name);
-  } catch {
-    /* keep as is */
-  }
-  name = name.replace(/^@/, '');
-  return NAME_RE.test(name) ? name : null;
-}
-
 export class MalError extends Error {
   constructor(kind, message) {
     super(message);
-    this.kind = kind; // 'not_found' | 'private' | 'unreachable' | 'empty' | 'bad_file'
+    this.kind = kind; // 'empty' | 'bad_file'
   }
 }
 
 // ---------------------------------------------------------------------------
-// 1. Public profile
-// ---------------------------------------------------------------------------
-
-/**
- * Read a public anime list by username. Throws MalError.
- * `onProgress(count)` is called as pages arrive.
- */
-export async function readPublicList(username, signal, onProgress) {
-  const entries = {};
-  let total = 0;
-  for (let offset = 0; offset < MAX_ITEMS; offset += PAGE) {
-    const url = `https://myanimelist.net/animelist/${encodeURIComponent(username)}/load.json?offset=${offset}&status=7`;
-    let page;
-    try {
-      page = await queuedFetchJson(url, { headers: { Accept: 'application/json' } }, signal);
-    } catch (err) {
-      if (err.name === 'AbortError' || signal?.aborted) throw err;
-      if (err.status === 404) throw new MalError('not_found', `No MyAnimeList user called "${username}".`);
-      if (err.status === 400 || err.status === 401 || err.status === 403) {
-        throw new MalError('private', `${username}'s list looks private.`);
-      }
-      // TypeError = blocked by the browser (cross-site rule) or offline; SyntaxError = not JSON (a login page).
-      throw new MalError('unreachable', `Couldn't read ${username}'s list from the browser.`);
-    }
-    if (!Array.isArray(page)) {
-      if (page?.errors) throw new MalError('private', `${username}'s list looks private.`);
-      throw new MalError('unreachable', `Couldn't read ${username}'s list from the browser.`);
-    }
-    page.forEach((row) => {
-      const id = Number(row.anime_id);
-      const status = normalizeStatus(row.status);
-      if (!id || !status) return;
-      const genres = [...(row.genres ?? []), ...(row.demographics ?? [])].map((g) => g?.name).filter(Boolean);
-      entries[id] = { s: status, sc: Number(row.score) || 0, p: Number(row.num_watched_episodes) || 0, ...(genres.length ? { g: genres } : {}) };
-    });
-    total += page.length;
-    onProgress?.(Object.keys(entries).length);
-    if (page.length < PAGE) break;
-  }
-  if (!total) {
-    throw new MalError('empty', `${username}'s anime list is empty (or hidden).`);
-  }
-  return { username, entries };
-}
-
-// ---------------------------------------------------------------------------
-// 2. Export file (.xml or .xml.gz)
+// Export file (.xml or .xml.gz)
 // ---------------------------------------------------------------------------
 
 async function readFileText(file) {

@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Bookmark, BookmarkCheck, ChevronLeft, ExternalLink, Heart } from 'lucide-react';
-import { getAnime } from '../lib/api.js';
-import { MOODS, moodsForGenres } from '../lib/moods.js';
+import { Bookmark, BookmarkCheck, ChevronLeft, ExternalLink, Heart, Play } from 'lucide-react';
+import { getAnime, getStreamingLinks } from '../lib/api.js';
+import { MOODS, moodsForAnime } from '../lib/moods.js';
 import { useFeedback, useMal, useMoodLog, useWatchlist } from '../lib/storage.js';
 import { STATUS_LABEL } from '../lib/mal.js';
 import { Cover, ErrorBubble, FeedbackButtons, MoodChips, Score } from '../components/ui.jsx';
@@ -17,6 +17,7 @@ export default function Details() {
   const [logMood, setLogMood] = useState(null);
   const [logNote, setLogNote] = useState('');
   const [logged, setLogged] = useState(false);
+  const [watch, setWatch] = useState({ status: 'idle', links: [] });
 
   const { items: watchlist, add, remove } = useWatchlist();
   const { data: mal } = useMal();
@@ -30,7 +31,16 @@ export default function Details() {
     setLogging(false);
     setLogged(false);
     getAnime(id, controller.signal)
-      .then((anime) => !controller.signal.aborted && setState({ status: 'done', anime }))
+      .then((anime) => {
+        if (controller.signal.aborted) return;
+        setState({ status: 'done', anime });
+        // Where to watch: use what the show came with, otherwise ask AniList.
+        if (anime.streaming?.length) return setWatch({ status: 'done', links: anime.streaming });
+        setWatch({ status: 'loading', links: [] });
+        getStreamingLinks(anime.id, controller.signal)
+          .then((links) => !controller.signal.aborted && setWatch({ status: 'done', links }))
+          .catch(() => !controller.signal.aborted && setWatch({ status: 'done', links: [] }));
+      })
       .catch((err) => {
         if (err.name === 'AbortError' || controller.signal.aborted) return;
         setState({ status: 'error', anime: null, message: err.status === 404 ? 'not found' : err.message });
@@ -45,7 +55,7 @@ export default function Details() {
 
   const { anime } = state;
   const inList = anime ? watchlist[anime.id] : null;
-  const feelsLike = anime ? moodsForGenres(anime.genres) : [];
+  const feelsLike = anime ? moodsForAnime(anime) : [];
 
   function toggleWatchlist() {
     if (!anime) return;
@@ -132,6 +142,24 @@ export default function Details() {
                 {expanded ? 'Show less' : 'Read more'}
               </button>
             )}
+          </section>
+
+          <section className="card watch-panel" aria-label="Where to watch">
+            <h2 className="display section-title">Where to watch</h2>
+            {watch.status === 'loading' && <p className="meta">Looking for streaming links…</p>}
+            {watch.status === 'done' && watch.links.length > 0 && (
+              <div className="watch-links">
+                {watch.links.map((l) => (
+                  <a key={l.name} className="btn btn-soft" href={l.url} target="_blank" rel="noreferrer">
+                    <Play size={14} aria-hidden="true" /> {l.name}
+                  </a>
+                ))}
+              </div>
+            )}
+            {watch.status === 'done' && watch.links.length === 0 && (
+              <p className="meta">No streaming links are listed for this show yet.</p>
+            )}
+            <p className="meta">Availability depends on your country.</p>
           </section>
 
           {mal?.entries?.[anime.id] && (

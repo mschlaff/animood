@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Trash2 } from 'lucide-react';
 import { MOODS, moodColor, moodLabel } from '../lib/moods.js';
-import { useMoodLog } from '../lib/storage.js';
+import { useFeedback, useMoodLog } from '../lib/storage.js';
+import Insights from '../components/Insights.jsx';
 import { MoodChips, PageHeader } from '../components/ui.jsx';
 
 const dayKey = (d) => {
@@ -22,6 +23,7 @@ function lastSevenDays() {
 
 export default function Timeline() {
   const { entries, add, remove } = useMoodLog();
+  const { items: feedback } = useFeedback();
   const [mood, setMood] = useState(null);
   const [note, setNote] = useState('');
 
@@ -50,6 +52,8 @@ export default function Timeline() {
           );
         })}
       </section>
+
+      <Insights log={entries} feedback={feedback} />
 
       <section className="card log-panel" aria-label="Check in">
         <h2 className="display section-title">How are you feeling right now?</h2>

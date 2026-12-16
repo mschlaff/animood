@@ -154,6 +154,19 @@ export async function sendPasswordReset(email) {
 
 export const dismissRecovery = () => set({ recovery: false });
 
+/** Deletes the account and its cloud copy (needs delete_my_account() from supabase/schema.sql). Data on this device stays. */
+export async function deleteAccount() {
+  const { error } = await supabase.rpc('delete_my_account');
+  if (error) {
+    const missing = /could not find the function|not exist|404/i.test(error.message ?? '');
+    return { ok: false, error: missing ? 'Account deletion is not set up on this site yet.' : friendly(error) };
+  }
+  clearTimeout(timer);
+  dirty.clear();
+  await signOut();
+  return { ok: true };
+}
+
 export async function signOut() {
   await supabase.auth.signOut();
   userId = null;

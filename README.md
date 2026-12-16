@@ -24,7 +24,10 @@ Anime data comes from [MyAnimeList](https://myanimelist.net) through [Tenrai](ht
 - **No account needed**: your watchlist and timeline are stored in your browser (`localStorage`).
 
 - **Profile.** Tap your avatar in the top bar for a menu with Profile and Sign out. The Profile page lets you set a display name and avatar colour, change your password, connect MyAnimeList, sync, sign out and download your data. It works without an account too.
-- **Connect MyAnimeList.** Type your username or paste a profile link and animood reads your public anime list. Shows you've already seen are hidden from picks (plan-to-watch stays), and your high and low scores teach the taste model. If the browser blocks the lookup or your list is private, upload your MyAnimeList export (`.xml` or `.xml.gz`) instead. It is read on your device and never uploaded. **Add my list to Watchlist** fills your watchlist from the list: completed and planned shows go on those shelves, watching and on-hold shows go under Watching, and dropped shows are left out. It never changes shows already in your watchlist. Your list is stored only in your browser and **Disconnect** removes it.
+- **Smarter moods.** Each mood weighs themes, AniList tags, a few synopsis words and (for Nostalgic) a show's age, not just genres. Picks are re-ranked by how they *feel*, and cards say why ("Calm: Iyashikei").
+- **Mood insights.** The Timeline summarises your week against last week, your streak, a 30-day mood mix, and which genres you like under each mood.
+- **Where to watch.** The details page lists streaming links (from MyAnimeList or AniList). Availability depends on your country.
+- **Connect MyAnimeList.** Browsers can't read a MyAnimeList profile directly, so you import your list export (MyAnimeList's Export My List, a `.xml` or `.xml.gz` file). It is read on your device and never uploaded. Shows you've already seen are hidden from picks (plan-to-watch stays), and your high and low scores teach the taste model. **Add my list to Watchlist** fills your watchlist from the list: completed and planned shows go on those shelves, watching and on-hold shows go under Watching, and dropped shows are left out. It never changes shows already in your watchlist. Your list is stored only in your browser and **Disconnect** removes it.
 
 - **Accounts and cloud save (optional).** Sign up or log in to keep your watchlist, journal, ratings and MyAnimeList link across devices. Data already on a device is merged into the account at login, and changes save automatically. Without an account everything stays in the browser. See [Accounts setup](#accounts-setup).
 
@@ -68,6 +71,16 @@ The live site at https://mschlaff.github.io/animood/ is deployed automatically: 
 
 The build uses relative asset paths (`base: './'`) and hash routing, so the contents of `dist/` can be hosted on GitHub Pages, Netlify, Cloudflare Pages, or any static host without extra configuration.
 
+## Tests
+
+```bash
+pip install playwright && playwright install chromium
+npm test            # unit tests (node) + end-to-end tests (Playwright) against a build with a fake Supabase
+npm test -- mal     # only tests whose file name contains "mal"
+```
+
+The anime APIs and Supabase are mocked, so the tests need no network or keys. GitHub Actions runs them before every deploy; a failing test stops the deploy.
+
 ## Accounts setup
 
 Accounts use [Supabase](https://supabase.com) (free tier). The login button only appears once the site is built with a project configured.
@@ -76,6 +89,8 @@ Accounts use [Supabase](https://supabase.com) (free tier). The login button only
 2. In **Authentication → URL configuration**, set the Site URL to `https://mschlaff.github.io/animood/`. Add the same URL under **Redirect URLs**; password reset and email confirmation links return there.
 3. In your GitHub repo go to **Settings → Secrets and variables → Actions → Variables** and add `VITE_SUPABASE_URL` (Project URL) and `VITE_SUPABASE_ANON_KEY` (the `anon` public key). The anon key is designed to be public; never use the `service_role` key.
 4. Re-run the **Deploy to GitHub Pages** workflow.
+
+The SQL file also defines `delete_my_account()`, which powers **Delete account** on the Profile page. If you set the project up earlier, run `supabase/schema.sql` again (it is safe to re-run).
 
 For local dev put the same two values in `.env.local`.
 
