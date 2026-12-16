@@ -79,7 +79,7 @@ with sync_playwright() as p:
     # chip flow
     page.get_by_role("button", name="Cozy", exact=True).click()
     page.wait_for_selector(".section-title:has-text('Cozy picks')", timeout=15000)
-    page.wait_for_selector("a.card-link", timeout=15000)
+    page.wait_for_function("document.querySelectorAll('.skeleton').length===0 && document.querySelectorAll('a.card-link').length>0", timeout=30000)
     check(page.locator(".user-bubble").inner_text() == "feeling cozy", "Chip click shows user bubble 'feeling cozy'")
     check(page.locator("a.card-link").count() >= 1, "Cozy picks render cards")
     check(page.get_by_role("button", name="Cozy", exact=True).get_attribute("aria-pressed") == "true", "Cozy chip is pressed")
