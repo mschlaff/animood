@@ -23,7 +23,7 @@ with sync_playwright() as p:
     with pg.expect_download() as d: pg.get_by_role("button", name="Share or save card").click() if pg.get_by_role("button", name="Share or save card").count() else pg.get_by_role("button", name="Download card").click()
     check(d.value.suggested_filename.startswith("my-anime-mood-"), "card downloads as png: " + d.value.suggested_filename)
     pg.locator("img.quiz-card").screenshot(path=os.path.join(tempfile.gettempdir(), "quizcard.png"))
-    check(pg.evaluate("document.documentElement.scrollWidth<=390"), "no horizontal scroll")
+    check(pg.evaluate("document.documentElement.scrollWidth<=390"), "no horizontal scroll: " + pg.evaluate("[...document.querySelectorAll('body *')].filter(e=>e.getBoundingClientRect().right>391).slice(0,4).map(e=>e.className||e.tagName).join(',')"))
     pg.get_by_role("button", name="Retake quiz").click(); pg.wait_for_selector(".quiz-tile")
     check(pg.locator(".quiz-tile.on").count() == 0, "retake resets picks")
     check(not errs, "no errors %s" % errs); b.close()
