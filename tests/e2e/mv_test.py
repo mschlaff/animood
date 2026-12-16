@@ -36,6 +36,7 @@ def anilist(r):
 def titles(pg): return pg.locator("a.card-link .card-title").all_inner_texts()
 with sync_playwright() as p:
     b=p.chromium.launch(); pg=b.new_page()
+    pg.on("requestfailed",lambda r: print("requestfailed",r.url[:80],r.failure))
     pg.route("**/fonts.*/**",lambda r:r.abort()); pg.route("**/api.tenrai.org/**",tenrai); pg.route("**/graphql.anilist.co/**",anilist)
     pg.goto("http://localhost:4173/"); pg.wait_for_selector("a.card-link",timeout=20000)
     t=titles(pg); check(t and not any("MV" in x for x in t),"Today's picks: no music videos (%d shown)"%len(t))
@@ -45,6 +46,7 @@ with sync_playwright() as p:
     pg.get_by_role("radio",name="Hidden gem").click()
     pg.wait_for_selector(".section-title:has-text('Melancholy hidden gems')"); pg.wait_for_function("document.querySelectorAll('.skeleton').length===0 && document.querySelectorAll('a.card-link').length>0",timeout=60000)
     t=titles(pg); check(t and not any("MV" in x for x in t),"Hidden gem via AniList: no MVs (%d shown)"%len(t))
+    print("anilist queries seen:",len(al_q))
     check(al_q and all("format_not_in: [MUSIC]" in q for q in al_q if "Page(" in q),"AniList query excludes MUSIC format server-side")
     b.close()
 print("\nRESULT:","ALL PASSED" if not problems else "FAILURES: %s"%problems); sys.exit(1 if problems else 0)
