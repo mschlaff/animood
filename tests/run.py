@@ -30,7 +30,7 @@ try:
     time.sleep(3)
     for f in sorted(glob.glob("tests/e2e/*.py")):
         if os.path.basename(f) != "mocks.py" and (not only or any(o in f for o in only)):
-            run([sys.executable, "-I", f], f)
+            run([sys.executable, f], f)
 finally:
     server.terminate()
 print("\nALL TESTS PASSED" if not failed else "\nFAILED: " + ", ".join(failed))
