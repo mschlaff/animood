@@ -132,7 +132,24 @@ export function useWatchlist() {
     [items, setItems],
   );
 
-  return { items, add, update, remove };
+  /** Add many entries in one write, leaving anything already in the watchlist untouched. Returns how many were new. */
+  const addMissing = useCallback(
+    (entries) => {
+      const next = { ...items };
+      let added = 0;
+      entries.forEach((e) => {
+        if (!next[e.id]) {
+          next[e.id] = e;
+          added += 1;
+        }
+      });
+      if (added) setItems(next);
+      return added;
+    },
+    [items, setItems],
+  );
+
+  return { items, add, update, remove, addMissing };
 }
 
 /**

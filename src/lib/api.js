@@ -364,6 +364,13 @@ query ($page: Int, $perPage: Int, $sort: [MediaSort], $genres: [String], $genres
   }
 }`;
 
+const BASICS_QUERY = `
+query ($ids: [Int], $page: Int) {
+  Page(page: $page, perPage: 50) {
+    media(type: ANIME, idMal_in: $ids) { idMal title { romaji english } coverImage { large } episodes }
+  }
+}`;
+
 const GENRES_QUERY = `
 query ($ids: [Int], $page: Int) {
   Page(page: $page, perPage: 50) {
@@ -493,6 +500,22 @@ function anilist() {
       );
     },
     /** Genres for up to hundreds of MAL ids in batches of 50. Returns Map(malId -> genre names). */
+    /** Title, cover and episode count for MAL ids. Returns Map(malId -> {title, image, episodes}). */
+    async basicsByMalIds(ids, signal, onProgress) {
+      const out = new Map();
+      for (let i = 0; i < ids.length; i += 50) {
+        const data = await gql(BASICS_QUERY, { ids: ids.slice(i, i + 50), page: 1 }, { signal, ttl: 24 * 60 * 60 * 1000 });
+        (data?.Page?.media ?? []).forEach((m) =>
+          out.set(m.idMal, {
+            title: m.title?.english || m.title?.romaji || null,
+            image: m.coverImage?.large ?? null,
+            episodes: m.episodes ?? null,
+          }),
+        );
+        onProgress?.(Math.min(ids.length, i + 50), ids.length);
+      }
+      return out;
+    },
     async genresByMalIds(ids, signal) {
       const out = new Map();
       for (let i = 0; i < ids.length; i += 50) {
@@ -591,6 +614,11 @@ export function recommendForMoods(moodIds, page = 1, signal, tier = 'popular', s
 
 export function getAnime(id, signal) {
   return withFallback([TENRAI, ANILIST], (p) => p.anime(id, signal), signal);
+}
+
+/** Title / cover / episodes for MAL ids (used to fill the watchlist from an imported list). Throws if AniList is unreachable. */
+export function getBasicsForMalIds(ids, signal, onProgress) {
+  return ANILIST.basicsByMalIds(ids, signal, onProgress);
 }
 
 /** Genre names for a batch of MAL ids (used to learn from an imported list). Empty map if AniList is unreachable. */

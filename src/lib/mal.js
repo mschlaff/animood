@@ -9,7 +9,7 @@
 //
 // Both produce the same compact shape: { [malId]: { s: status, sc: score, g?: genres } }.
 
-import { getGenresForMalIds, queuedFetchJson } from './api.js';
+import { getBasicsForMalIds, getGenresForMalIds, queuedFetchJson } from './api.js';
 
 export const EXPORT_URL = 'https://myanimelist.net/panel.php?go=export';
 
@@ -98,7 +98,7 @@ export async function readPublicList(username, signal, onProgress) {
       const status = normalizeStatus(row.status);
       if (!id || !status) return;
       const genres = [...(row.genres ?? []), ...(row.demographics ?? [])].map((g) => g?.name).filter(Boolean);
-      entries[id] = { s: status, sc: Number(row.score) || 0, ...(genres.length ? { g: genres } : {}) };
+      entries[id] = { s: status, sc: Number(row.score) || 0, p: Number(row.num_watched_episodes) || 0, ...(genres.length ? { g: genres } : {}) };
     });
     total += page.length;
     onProgress?.(Object.keys(entries).length);
@@ -138,7 +138,7 @@ export function parseExportXml(text) {
     const id = Number(val(node, 'series_animedb_id'));
     const status = normalizeStatus(val(node, 'my_status'));
     if (!id || !status) return;
-    entries[id] = { s: status, sc: Number(val(node, 'my_score')) || 0 };
+    entries[id] = { s: status, sc: Number(val(node, 'my_score')) || 0, p: Number(val(node, 'my_watched_episodes')) || 0 };
   });
   if (!Object.keys(entries).length) throw new MalError('empty', 'That export has no anime in it.');
   const username = doc.querySelector('myinfo user_name')?.textContent?.trim() || null;
@@ -191,9 +191,9 @@ export async function buildSeeds(entries, signal) {
     .filter((p) => p.genres.length);
 }
 
-/** Compact form for storage: { id: [status, score] }. */
+/** Compact form for storage: { id: [status, score, episodesWatched] }. */
 export function compactEntries(entries) {
-  return Object.fromEntries(Object.entries(entries).map(([id, e]) => [id, [e.s, e.sc]]));
+  return Object.fromEntries(Object.entries(entries).map(([id, e]) => [id, [e.s, e.sc, e.p ?? 0]]));
 }
 
 export function summarize(compact) {
@@ -222,4 +222,44 @@ export function seedsAsFeedback(seeds) {
     out[s.id] = { id: s.id, v: s.v, mood: null, genres: s.genres, title: '', seed: true };
   });
   return out;
+}
+
+// ---------------------------------------------------------------------------
+// Fill the watchlist from the imported list
+// ---------------------------------------------------------------------------
+
+// The watchlist has three shelves. On hold counts as watching; dropped shows are left out.
+const SHELF = { watching: 'watching', onhold: 'watching', completed: 'completed', plan: 'plan' };
+
+/**
+ * Turn an imported list into watchlist entries (without touching existing ones).
+ * Returns { entries, skippedDropped, unresolved }.
+ */
+export async function buildWatchlistEntries(compact, signal, onProgress) {
+  const wanted = Object.entries(compact ?? {}).filter(([, [s]]) => SHELF[s]);
+  const skippedDropped = Object.values(compact ?? {}).filter(([s]) => s === 'dropped').length;
+  const ids = wanted.map(([id]) => Number(id));
+  const basics = ids.length ? await getBasicsForMalIds(ids, signal, onProgress) : new Map();
+  const now = new Date().toISOString();
+  let unresolved = 0;
+  const entries = wanted.map(([id, [status, , watched = 0]]) => {
+    const info = basics.get(Number(id));
+    if (!info) unresolved += 1;
+    const episodes = info?.episodes ?? null;
+    const shelf = SHELF[status];
+    return {
+      id: Number(id),
+      title: info?.title ?? `MyAnimeList #${id}`,
+      image: info?.image ?? null,
+      episodes,
+      status: shelf,
+      progress: shelf === 'completed' ? (episodes ?? watched) : shelf === 'watching' ? Math.min(watched, episodes ?? watched) : 0,
+      mood: null,
+      note: status === 'onhold' ? 'On hold on MyAnimeList' : '',
+      addedAt: now,
+      updatedAt: now,
+      fromMal: true,
+    };
+  });
+  return { entries, skippedDropped, unresolved };
 }

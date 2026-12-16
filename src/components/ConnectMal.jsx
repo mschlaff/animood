@@ -1,12 +1,14 @@
 import { useRef, useState } from 'react';
 import { ExternalLink, Link2, Upload } from 'lucide-react';
 import { CloudBubble } from './ui.jsx';
-import { useMal } from '../lib/storage.js';
-import { EXPORT_URL, MalError, buildSeeds, compactEntries, parseMalUsername, readExportFile, readPublicList, summarize } from '../lib/mal.js';
+import { useMal, useWatchlist } from '../lib/storage.js';
+import { EXPORT_URL, MalError, buildSeeds, buildWatchlistEntries, compactEntries, parseMalUsername, readExportFile, readPublicList, summarize } from '../lib/mal.js';
 
 /** Connect a MyAnimeList list by profile name/link, or by export file as a fallback. */
 export default function ConnectMal() {
   const { data, connect, setHideSeen, disconnect } = useMal();
+  const { addMissing } = useWatchlist();
+  const [importMsg, setImportMsg] = useState('');
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState('');
@@ -68,6 +70,29 @@ export default function ConnectMal() {
     }
   }
 
+  async function importToWatchlist() {
+    setImportMsg('');
+    setBusy('Fetching titles…');
+    try {
+      const { entries, skippedDropped, unresolved } = await buildWatchlistEntries(data.entries, undefined, (done, total) =>
+        setBusy(`Fetching titles… ${done}/${total}`),
+      );
+      const added = addMissing(entries);
+      const already = entries.length - added;
+      setImportMsg(
+        `Added ${added} show${added === 1 ? '' : 's'} to your watchlist` +
+          (already ? `, ${already} already there` : '') +
+          (skippedDropped ? `. Left out ${skippedDropped} dropped` : '') +
+          (unresolved ? `. ${unresolved} couldn't be looked up and show as “MyAnimeList #id”` : '') +
+          '.',
+      );
+    } catch {
+      setImportMsg("Couldn't fetch show details right now. Try again in a moment.");
+    } finally {
+      setBusy('');
+    }
+  }
+
   if (data) {
     const counts = summarize(data.entries);
     const profile = data.username ? `https://myanimelist.net/profile/${encodeURIComponent(data.username)}` : null;
@@ -92,14 +117,18 @@ export default function ConnectMal() {
             <input type="checkbox" checked={data.hideSeen !== false} onChange={(e) => setHideSeen(e.target.checked)} />
             Hide shows I've seen
           </label>
+          <button type="button" className="btn btn-soft btn-xs" onClick={importToWatchlist} disabled={Boolean(busy)}>
+            {busy.startsWith('Fetching') ? busy : 'Add my list to Watchlist'}
+          </button>
           <button type="button" className="btn btn-ghost btn-xs" onClick={() => (data.source === 'profile' && data.username ? lookup(data.username) : fileRef.current?.click())} disabled={Boolean(busy)}>
-            {busy || 'Refresh'}
+            {busy && !busy.startsWith('Fetching') ? busy : 'Refresh'}
           </button>
           <button type="button" className="btn btn-ghost btn-xs" onClick={() => (confirmOff ? (disconnect(), setConfirmOff(false)) : setConfirmOff(true))} onBlur={() => setConfirmOff(false)}>
             {confirmOff ? 'Tap again to disconnect' : 'Disconnect'}
           </button>
           <input ref={fileRef} type="file" accept=".xml,.gz,.xml.gz,application/gzip,text/xml" hidden onChange={onFile} />
         </div>
+        {importMsg && <p className="meta" role="status">{importMsg}</p>}
         {error && <p className="mal-error" role="alert">{error.message}</p>}
       </div>
     );
