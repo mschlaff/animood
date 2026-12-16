@@ -1,36 +1,75 @@
-// "Discover your anime mood": score the shows someone picked against every mood, then draw a shareable card.
+// "Discover your anime mood": score the shows someone picked against every mood, blend the top two into a one-of-a-kind
+// "aura" (64 combinations), and draw a shareable story card.
 import { MOODS, MOOD_BY_ID, moodFit } from './moods.js';
 import { seriesKey } from './taste.js';
 
 export const MIN_PICKS = 3;
 
-// Title + one-liner shown for each result.
-export const RESULTS = {
-  calm: ['The Still Pond', 'You like it slow and soft. Quiet scenes, gentle music, nothing rushing you.'],
-  energetic: ['The Spark Plug', 'You want momentum: big moves, big laughs, and a team worth cheering for.'],
-  nostalgic: ['The Memory Keeper', 'You chase the feeling of a summer that already ended. Old friends, old songs.'],
-  melancholy: ['The Rainy Window', 'You like stories that let you feel it all. Bittersweet beats are your comfort food.'],
-  hopeful: ['The Sunrise Chaser', 'You believe in the long road and the people who walk it with you.'],
-  intense: ['The Edge of the Seat', 'You want stakes, twists and a heartbeat you can hear. Bring on the plot.'],
-  cozy: ['The Blanket Fort', 'Tea, snacks, small wins. You watch to feel warm and well looked after.'],
-  dreamy: ['The Daydreamer', 'You drift toward strange, pretty worlds that feel half remembered.'],
+// The top mood gives the noun, the runner-up gives the adjective: "Midnight Pond Spirit", "Marshmallow Storm Heart"...
+const NOUN = {
+  calm: 'Pond Spirit', energetic: 'Spark Sprite', nostalgic: 'Lantern Keeper', melancholy: 'Rain Poet',
+  hopeful: 'Sunrise Chaser', intense: 'Storm Heart', cozy: 'Blanket Cloud', dreamy: 'Star Drifter',
 };
+const ADJ = {
+  calm: 'Hushed', energetic: 'Zippy', nostalgic: 'Moonlit', melancholy: 'Bittersweet',
+  hopeful: 'Golden', intense: 'Midnight', cozy: 'Marshmallow', dreamy: 'Pastel',
+};
+const CORE = {
+  calm: 'You like it slow and soft. Quiet scenes, gentle music, nothing rushing you.',
+  energetic: 'You want momentum: big moves, big laughs, and a team worth cheering for.',
+  nostalgic: 'You chase the feeling of a summer that already ended. Old friends, old songs.',
+  melancholy: 'You like stories that let you feel it all. Bittersweet beats are your comfort food.',
+  hopeful: 'You believe in the long road and the people who walk it with you.',
+  intense: 'You want stakes, twists and a heartbeat you can hear. Bring on the plot.',
+  cozy: 'Tea, snacks, small wins. You watch to feel warm and well looked after.',
+  dreamy: 'You drift toward strange, pretty worlds that feel half remembered.',
+};
+const TWIST = {
+  calm: 'quiet moments', energetic: 'big noisy hype', nostalgic: 'songs from a summer long ago', melancholy: 'a really good cry',
+  hopeful: 'happy endings', intense: 'a heart-pounding plot twist', cozy: 'snacks and soft blankets', dreamy: 'pretty impossible worlds',
+};
+const WEATHER = {
+  calm: 'Soft fog over a quiet lake', energetic: 'A sunshower with a rainbow', nostalgic: 'Golden hour in late August', melancholy: 'Gentle rain on the window',
+  hopeful: 'First light on a brand new day', intense: 'Thunder rolling in', cozy: 'Snowfall outside, tea inside', dreamy: 'Pink clouds after sunset',
+};
+const SNACK = {
+  calm: 'Matcha latte', energetic: 'Strawberry soda', nostalgic: 'Ramune', melancholy: 'Warm hojicha',
+  hopeful: 'Fresh melon pan', intense: 'Spicy ramen', cozy: 'Mochi and cocoa', dreamy: 'Cotton candy',
+};
+const FRIEND = { calm: 'cozy', energetic: 'hopeful', nostalgic: 'melancholy', melancholy: 'dreamy', hopeful: 'energetic', intense: 'melancholy', cozy: 'calm', dreamy: 'nostalgic' };
 
-/** Total mood fit of the picked shows. Returns { top, second, scores } (second only if it is close). */
+/** Everything the result screen and the card say about a mood pair. `second` may be null (nothing else matched). */
+export function auraFor(top, second) {
+  const adj = ADJ[second] ?? 'Little';
+  return {
+    adj,
+    noun: NOUN[top],
+    name: `${adj} ${NOUN[top]}`,
+    combo: second ? `${MOOD_BY_ID[top].label} + ${MOOD_BY_ID[second].label}` : MOOD_BY_ID[top].label,
+    blurb: second ? `${CORE[top]} Plus a secret soft spot for ${TWIST[second]}.` : CORE[top],
+    weather: WEATHER[top],
+    snack: SNACK[top],
+    friend: `${ADJ[top]} ${NOUN[FRIEND[top]]}`,
+  };
+}
+
+/** Total mood fit of the picked shows. Returns { top, second, meters } (meters: the three strongest moods as 0 to 99). */
 export function scorePicks(picks) {
   const scores = MOODS.map((m) => ({ id: m.id, score: picks.reduce((sum, a) => sum + moodFit(a, [m.id]).fit, 0) }));
   const ranked = [...scores].sort((a, b) => b.score - a.score); // stable: ties keep MOODS order
   const [first, next] = ranked;
+  const top = first.score > 0 ? first.id : 'dreamy'; // nothing matched at all: the gentle default
+  const max = Math.max(first.score, 1);
   return {
-    top: first.score > 0 ? first.id : 'dreamy', // nothing matched at all: the gentle default
-    second: next && first.score > 0 && next.score >= first.score * 0.7 ? next.id : null,
-    scores,
+    top,
+    second: first.score > 0 && next.score > 0 ? next.id : null,
+    meters: ranked.slice(0, 3).map((r) => ({ id: r.id, label: MOOD_BY_ID[r.id].label, pct: first.score > 0 ? Math.max(8, Math.round((99 * Math.max(r.score, 0)) / max)) : 8 })),
   };
 }
 
 const NAVY = '#1B2A4A';
 const W = 1080;
-const H = 1920; // Instagram story size
+const H = 1920; // Instagram story size; Instagram covers about 250px at the top and bottom, so the good stuff sits between
 
 function fit(ctx, text, maxWidth) {
   if (ctx.measureText(text).width <= maxWidth) return text;
@@ -51,111 +90,199 @@ function wrap(ctx, text, maxWidth) {
   return line ? [...lines, line] : lines;
 }
 
-/** Draw the story-sized card on a canvas. Text only, so the canvas is never tainted and can be exported. */
-export async function drawCard(canvas, { top, second, suggestions }) {
+const sparkle = (ctx, x, y, r) => {
+  ctx.beginPath();
+  ctx.moveTo(x, y - r * 2);
+  ctx.quadraticCurveTo(x, y, x + r * 2, y);
+  ctx.quadraticCurveTo(x, y, x, y + r * 2);
+  ctx.quadraticCurveTo(x, y, x - r * 2, y);
+  ctx.quadraticCurveTo(x, y, x, y - r * 2);
+  ctx.fill();
+};
+const heart = (ctx, x, y, s) => {
+  ctx.beginPath();
+  ctx.moveTo(x, y + s * 0.9);
+  ctx.bezierCurveTo(x - s * 1.6, y - s * 0.1, x - s * 0.7, y - s * 1.2, x, y - s * 0.4);
+  ctx.bezierCurveTo(x + s * 0.7, y - s * 1.2, x + s * 1.6, y - s * 0.1, x, y + s * 0.9);
+  ctx.fill();
+};
+const pill = (ctx, x, y, w, h, fill, stroke) => {
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, h / 2 > 60 ? 60 : h / 2);
+  ctx.fillStyle = fill;
+  ctx.fill();
+  if (stroke) {
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = stroke;
+    ctx.stroke();
+  }
+};
+/** Big sticker lettering: thick white outline under navy text. */
+function sticker(ctx, text, x, y) {
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 26;
+  ctx.strokeStyle = '#fff';
+  ctx.strokeText(text, x, y);
+  ctx.fillStyle = NAVY;
+  ctx.fillText(text, x, y);
+}
+
+/** Draw the story-sized card on a canvas. Covers are optional and only drawn when their host allows CORS. */
+export async function drawCard(canvas, { top, second, meters, suggestions }) {
   try {
     await Promise.all([document.fonts.load('800 100px "Baloo 2"'), document.fonts.load('600 40px "Quicksand"')]);
   } catch {
     /* system fonts are fine */
   }
-  const mood = MOOD_BY_ID[top];
-  const [title, blurb] = RESULTS[top];
+  const aura = auraFor(top, second);
+  const c1 = MOOD_BY_ID[top].color;
+  const c2 = second ? MOOD_BY_ID[second].color : '#E6DCFF';
   canvas.width = W;
   canvas.height = H;
   const ctx = canvas.getContext('2d');
   const display = '"Baloo 2", "Quicksand", system-ui, sans-serif';
   const body = '"Quicksand", system-ui, sans-serif';
-
-  const bg = ctx.createLinearGradient(0, 0, 0, H);
-  bg.addColorStop(0, mood.color);
-  bg.addColorStop(0.55, '#D7ECFB');
-  bg.addColorStop(1, '#EAF6FF');
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, W, H);
-
-  ctx.fillStyle = 'rgba(255,255,255,0.7)'; // clouds
-  [[160, 230, 150], [300, 260, 110], [880, 170, 130], [760, 215, 100], [930, 1700, 150], [790, 1740, 110], [140, 1650, 120]].forEach(([x, y, r]) => {
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fill();
-  });
-  ctx.fillStyle = '#ffffff'; // sparkles
-  [[540, 150, 18], [90, 520, 12], [990, 560, 14], [120, 1500, 14], [980, 1380, 12]].forEach(([x, y, r]) => {
-    ctx.beginPath();
-    ctx.moveTo(x, y - r * 2);
-    ctx.quadraticCurveTo(x, y, x + r * 2, y);
-    ctx.quadraticCurveTo(x, y, x, y + r * 2);
-    ctx.quadraticCurveTo(x, y, x - r * 2, y);
-    ctx.quadraticCurveTo(x, y, x, y - r * 2);
-    ctx.fill();
-  });
-
   const covers = await Promise.all(suggestions.map((x) => loadImage(x.image)));
 
+  const bg = ctx.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, c1);
+  bg.addColorStop(0.5, c2);
+  bg.addColorStop(1, '#FFE9F2');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+  [[140, 430, 330, '#ffffff', 0.35], [980, 1000, 380, '#ff9fc2', 0.22], [90, 1500, 340, '#b7a2ff', 0.2], [960, 260, 260, '#ffd966', 0.2]].forEach(([x, y, r, col, a]) => {
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, col);
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.globalAlpha = a * 2;
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+  });
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = 'rgba(255,255,255,0.28)'; // polka dots
+  for (let y = 40; y < H; y += 90) for (let x = (y / 90) % 2 ? 40 : 85; x < W; x += 90) ctx.beginPath(), ctx.arc(x, y, 7, 0, 6.3), ctx.fill();
+  ctx.fillStyle = '#fff'; // scalloped cloud edge
+  for (let x = -20; x < W + 60; x += 110) ctx.beginPath(), ctx.arc(x, 20, 80, 0, 6.3), ctx.fill();
+  for (let x = 30; x < W + 60; x += 150) ctx.beginPath(), ctx.arc(x, 1910, 90, 0, 6.3), ctx.fill();
+  ctx.fillStyle = '#fff';
+  [[110, 380, 16], [970, 470, 12], [80, 1010, 12], [1000, 1250, 16], [540, 220, 10], [60, 1700, 14], [1010, 1690, 12]].forEach(([x, y, r]) => sparkle(ctx, x, y, r));
+  ctx.fillStyle = '#ff9fc2';
+  [[170, 540, 20], [930, 340, 16], [980, 1160, 14], [100, 1230, 16]].forEach(([x, y, s]) => heart(ctx, x, y, s));
+  ctx.fillStyle = '#ffd966';
+  [[920, 650, 12], [150, 780, 10], [940, 1500, 12]].forEach(([x, y, r]) => sparkle(ctx, x, y, r));
+
   ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+
+  pill(ctx, 340, 245, 400, 76, '#fff', NAVY);
   ctx.fillStyle = NAVY;
-  ctx.font = `700 54px ${body}`;
-  ctx.fillText('my anime mood is', W / 2, 340);
+  ctx.font = `800 40px ${display}`;
+  ctx.fillText('animood  quiz', W / 2, 297);
 
-  let size = 250; // long names like Melancholy must fit the card
-  do ctx.font = `800 ${size -= 10}px ${display}`;
-  while (ctx.measureText(mood.label).width > 900 && size > 80);
-  ctx.fillText(mood.label, W / 2, 570);
-  ctx.font = `700 64px ${display}`;
-  ctx.fillText(title, W / 2, 665);
-  if (second) {
-    ctx.font = `600 44px ${body}`;
-    ctx.fillText(`with a hint of ${MOOD_BY_ID[second].label.toLowerCase()}`, W / 2, 735);
-  }
+  ctx.font = `700 50px ${body}`;
+  ctx.fillText('my anime mood is', W / 2, 410);
+  [aura.adj, aura.noun].forEach((word, i) => {
+    let size = 180;
+    do ctx.font = `800 ${size -= 8}px ${display}`;
+    while (ctx.measureText(word).width > 880 && size > 70);
+    sticker(ctx, word, W / 2, 545 + i * 140);
+  });
 
-  ctx.font = `600 44px ${body}`;
-  wrap(ctx, blurb, 820).forEach((l, i) => ctx.fillText(l, W / 2, 830 + i * 62));
+  ctx.font = `800 38px ${display}`;
+  const cw = ctx.measureText(aura.combo).width + 90;
+  pill(ctx, (W - cw) / 2, 720, cw, 74, NAVY);
+  ctx.fillStyle = '#fff';
+  ctx.fillText(aura.combo, W / 2, 770);
+
+  meters.forEach((m, i) => {
+    const y = 850 + i * 76;
+    ctx.textAlign = 'left';
+    ctx.fillStyle = NAVY;
+    ctx.font = `800 36px ${display}`;
+    ctx.fillText(m.label, 110, y + 40);
+    pill(ctx, 380, y + 6, 470, 42, '#fff', NAVY);
+    pill(ctx, 380, y + 6, Math.max(60, (470 * m.pct) / 100), 42, MOOD_BY_ID[m.id].color, NAVY);
+    ctx.fillStyle = NAVY;
+    ctx.textAlign = 'right';
+    ctx.fillText(`${m.pct}%`, 975, y + 40);
+  });
+
+  ctx.textAlign = 'center';
+  [['anime weather', aura.weather, 90], ['comfort snack', aura.snack, 550]].forEach(([label, text, x], i) => {
+    ctx.save();
+    ctx.translate(x + 220, 1165);
+    ctx.rotate(i ? 0.02 : -0.02);
+    ctx.beginPath();
+    ctx.roundRect(-220, -90, 440, 180, 44);
+    ctx.fillStyle = 'rgba(255,255,255,0.92)';
+    ctx.fill();
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = NAVY;
+    ctx.stroke();
+    ctx.fillStyle = i ? '#ff7fae' : '#7f6be6';
+    ctx.font = `800 28px ${display}`;
+    ctx.fillText(label.toUpperCase(), 0, -40);
+    ctx.fillStyle = NAVY;
+    ctx.font = `700 36px ${body}`;
+    wrap(ctx, text, 380).slice(0, 2).forEach((l, j) => ctx.fillText(l, 0, 12 + j * 46));
+    ctx.restore();
+  });
 
   if (suggestions.length) {
-    const PW = 250;
-    const PH = 360;
-    const GAP = 40;
-    const boxY = 1040;
-    ctx.fillStyle = 'rgba(255,255,255,0.88)';
-    ctx.beginPath();
-    ctx.roundRect(70, boxY, 940, 690, 60);
-    ctx.fill();
     ctx.fillStyle = NAVY;
     ctx.font = `800 52px ${display}`;
-    ctx.fillText('watch next', W / 2, boxY + 90);
+    ctx.fillText('watch next', W / 2, 1318);
+    const PW = 240;
+    const PH = 360;
+    const GAP = 50;
     const x0 = (W - (suggestions.length * PW + (suggestions.length - 1) * GAP)) / 2;
     suggestions.forEach((s, i) => {
-      const x = x0 + i * (PW + GAP);
-      const y = boxY + 130;
+      ctx.save();
+      ctx.translate(x0 + i * (PW + GAP) + PW / 2, 1345 + PH / 2);
+      ctx.rotate([-0.06, 0.02, 0.06][i] ?? 0);
+      ctx.shadowColor = 'rgba(27,42,74,0.25)';
+      ctx.shadowBlur = 24;
+      ctx.shadowOffsetY = 10;
+      ctx.beginPath();
+      ctx.roundRect(-PW / 2, -PH / 2, PW, PH, 22);
+      ctx.fillStyle = '#fff';
+      ctx.fill();
+      ctx.shadowColor = 'transparent';
+      const ix = -PW / 2 + 16;
+      const iy = -PH / 2 + 16;
+      const iw = PW - 32;
+      const ih = 258;
       ctx.save();
       ctx.beginPath();
-      ctx.roundRect(x, y, PW, PH, 28);
+      ctx.roundRect(ix, iy, iw, ih, 14);
       ctx.clip();
       if (covers[i]) {
-        // cover-fit: fill the frame, crop the overflow
-        const k = Math.max(PW / covers[i].width, PH / covers[i].height);
-        ctx.drawImage(covers[i], x + (PW - covers[i].width * k) / 2, y + (PH - covers[i].height * k) / 2, covers[i].width * k, covers[i].height * k);
+        const k = Math.max(iw / covers[i].width, ih / covers[i].height); // cover-fit
+        ctx.drawImage(covers[i], ix + (iw - covers[i].width * k) / 2, iy + (ih - covers[i].height * k) / 2, covers[i].width * k, covers[i].height * k);
       } else {
-        ctx.fillStyle = mood.color;
-        ctx.fillRect(x, y, PW, PH);
+        ctx.fillStyle = c1;
+        ctx.fillRect(ix, iy, iw, ih);
         ctx.fillStyle = NAVY;
-        ctx.font = `800 120px ${display}`;
-        ctx.fillText((s.title || '?').charAt(0).toUpperCase(), x + PW / 2, y + PH / 2 + 40);
+        ctx.font = `800 110px ${display}`;
+        ctx.fillText((s.title || '?').charAt(0).toUpperCase(), 0, iy + ih / 2 + 38);
       }
       ctx.restore();
       ctx.fillStyle = NAVY;
-      ctx.font = `700 32px ${body}`;
-      const lines = wrap(ctx, s.title, PW + 20);
-      if (lines.length > 2) lines.splice(1, lines.length, `${lines.slice(1).join(' ')}`); // second line gets ellipsized by fit()
-      lines.forEach((l, j) => ctx.fillText(fit(ctx, l, PW + 20), x + PW / 2, y + PH + 50 + j * 40));
+      ctx.font = `700 27px ${body}`;
+      const lines = wrap(ctx, s.title, iw);
+      if (lines.length > 2) lines.splice(1, lines.length, lines.slice(1).join(' ')); // fit() ellipsizes the second line
+      lines.forEach((l, j) => ctx.fillText(fit(ctx, l, iw), 0, iy + ih + 42 + j * 32));
+      ctx.restore();
     });
   }
 
   ctx.fillStyle = NAVY;
-  ctx.font = `800 56px ${display}`;
-  ctx.fillText('animood', W / 2, 1810);
-  ctx.font = `600 34px ${body}`;
-  ctx.fillText('find yours: mschlaff.github.io/animood/#/quiz', W / 2, 1865);
+  ctx.font = `700 34px ${body}`;
+  ctx.fillText(`best friends with: ${aura.friend}`, W / 2, 1772);
+  ctx.font = `800 46px ${display}`;
+  ctx.fillText('find your anime mood', W / 2, 1830);
+  ctx.font = `700 32px ${body}`;
+  ctx.fillText('mschlaff.github.io/animood/#/quiz', W / 2, 1870);
 }
 
 // Covers only draw if their host allows CORS; otherwise the card shows a colored placeholder (a tainted canvas can't be saved).

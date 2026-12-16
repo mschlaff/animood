@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, Check, Download, RefreshCw, Share2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Cloud, Download, Heart, Moon, RefreshCw, Share2, Sparkles, Star } from 'lucide-react';
 import { MOOD_BY_ID, rankByMood } from '../lib/moods.js';
 import { recommendForMoods } from '../lib/api.js';
 import { seriesKey } from '../lib/taste.js';
-import { MIN_PICKS, RESULTS, canvasBlob, drawCard, firstEntries, scorePicks } from '../lib/quiz.js';
-import { CloudBubble, Cover, ErrorBubble, PageHeader } from '../components/ui.jsx';
+import { MIN_PICKS, auraFor, canvasBlob, drawCard, firstEntries, scorePicks } from '../lib/quiz.js';
+import { Cover, ErrorBubble } from '../components/ui.jsx';
 
 const PAGE_SHOWS = 9;
 
@@ -20,6 +20,7 @@ function shuffle(list) {
 
 // Each page leans toward a different feeling. The pages are not named, so people just pick what they know.
 const CATEGORIES = [['energetic'], ['cozy'], ['melancholy'], ['intense'], ['dreamy']];
+const PROMPTS = ['Tap anything you love or have watched', 'Ooh, lovely taste so far', 'Halfway there, keep tapping', 'Almost at the clouds', 'Last page, then the big reveal'];
 
 async function loadPages(signal) {
   const runs = await Promise.allSettled(CATEGORIES.map((ids) => recommendForMoods(ids, 1, signal, 'popular', 12)));
@@ -38,14 +39,89 @@ async function loadPages(signal) {
   return pages.map(shuffle);
 }
 
+// [left %, top %, size px, delay s, color]
+const STARS = [[12, 14, 18, 0, '#fff'], [82, 10, 24, 0.7, '#ffd966'], [90, 42, 14, 1.4, '#fff'], [8, 52, 22, 0.3, '#ff9fc2'], [72, 72, 16, 1.1, '#fff'], [26, 80, 20, 1.8, '#ffd966'], [50, 8, 12, 0.9, '#fff'], [94, 84, 18, 0.5, '#b7a2ff']];
+const CONFETTI = Array.from({ length: 22 }, (_, i) => [(i * 47) % 100, (i % 7) * 0.22, ['#ff9fc2', '#b7a2ff', '#ffd966', '#fff', '#8fd3f4'][i % 5], i % 3 ? 10 : 16]);
+
+function Wave({ text }) {
+  let n = 0;
+  return (
+    <span aria-label={text}>
+      {text.split(' ').map((word, w) => (
+        <span className="qz-word" key={w} aria-hidden="true">
+          {[...word].map((ch, i) => (
+            <span className="qz-ch" key={i} style={{ '--i': n++ }}>
+              {ch}
+            </span>
+          ))}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+function Intro({ onStart }) {
+  const [leaving, setLeaving] = useState(false);
+  const go = () => {
+    setLeaving(true);
+    setTimeout(onStart, 480);
+  };
+  return (
+    <section className={`qz-hero ${leaving ? 'leaving' : ''}`} aria-labelledby="qz-title">
+      <div className="qz-deco" aria-hidden="true">
+        <span className="qz-cloud a" />
+        <span className="qz-cloud b" />
+        <span className="qz-cloud c" />
+        {STARS.map(([l, t, s, d, c], i) => (
+          <span key={i} className="qz-star" style={{ left: `${l}%`, top: `${t}%`, '--s': `${s}px`, '--d': `${d}s`, '--c': c }} />
+        ))}
+        <Heart className="qz-float h1" size={34} fill="currentColor" />
+        <Star className="qz-float h2" size={28} fill="currentColor" />
+        <Moon className="qz-float h3" size={36} fill="currentColor" />
+        <Cloud className="qz-float h4" size={40} fill="currentColor" />
+      </div>
+      <p className="qz-eyebrow">a tiny quiz for big feelings</p>
+      <h1 id="qz-title" className="qz-title display">
+        <Wave text="Discover your" />
+        <br />
+        <span className="qz-grad"><Wave text="anime mood" /></span>
+      </h1>
+      <p className="qz-lead">Tap the shows that make your heart go doki-doki, and we'll tell you which little cloud of feelings is secretly you.</p>
+      <button type="button" className="qz-go" onClick={go}>
+        <Sparkles size={20} aria-hidden="true" /> Begin the dreamy quiz
+      </button>
+      <p className="qz-fine">About a minute. No sign-up. Ends with a card made for your story.</p>
+    </section>
+  );
+}
+
+function Reading() {
+  return (
+    <div className="qz-reading" role="status">
+      <div className="qz-orbit" aria-hidden="true">
+        <span className="qz-bigcloud" />
+        <span className="qz-spark s1" />
+        <span className="qz-spark s2" />
+        <span className="qz-spark s3" />
+      </div>
+      <p className="display">Reading your little clouds<span className="qz-dots" /></p>
+    </div>
+  );
+}
+
 function Result({ picks, outcome, onRetake }) {
   const [suggestions, setSuggestions] = useState(null);
-  const canvasRef = useRef(null);
   const [img, setImg] = useState('');
   const [note, setNote] = useState('');
-  const { top, second } = outcome;
-  const mood = MOOD_BY_ID[top];
-  const [title, blurb] = RESULTS[top];
+  const [waited, setWaited] = useState(false);
+  const canvasRef = useRef(null);
+  const { top, second, meters } = outcome;
+  const aura = auraFor(top, second);
+
+  useEffect(() => {
+    const t = setTimeout(() => setWaited(true), 1900); // a beat of suspense
+    return () => clearTimeout(t);
+  }, []);
 
   useEffect(() => {
     const ctl = new AbortController();
@@ -61,17 +137,19 @@ function Result({ picks, outcome, onRetake }) {
 
   useEffect(() => {
     if (!suggestions || !canvasRef.current) return;
-    drawCard(canvasRef.current, { top, second, suggestions: suggestions.slice(0, 3).map((s) => ({ title: s.title, image: s.image })) }).then(() =>
-      setImg(canvasRef.current.toDataURL('image/png')),
-    );
-  }, [suggestions, top, second]);
+    const three = suggestions.slice(0, 3).map((s) => ({ title: s.title, image: s.image }));
+    drawCard(canvasRef.current, { top, second, meters, suggestions: three }).then(() => setImg(canvasRef.current.toDataURL('image/png')));
+  }, [suggestions, top, second, meters]);
+
+  const shareUrl = `${window.location.origin}${window.location.pathname}#/quiz`;
+  const tweet = `https://twitter.com/intent/tweet?text=${encodeURIComponent(`My anime mood is ${aura.name}. What's yours?`)}&url=${encodeURIComponent(shareUrl)}`;
 
   async function share() {
     const blob = await canvasBlob(canvasRef.current);
     const file = new File([blob], `my-anime-mood-${top}.png`, { type: 'image/png' });
     try {
       if (navigator.canShare?.({ files: [file] })) {
-        await navigator.share({ files: [file], title: `My anime mood is ${mood.label}`, text: 'Find your anime mood on animood' });
+        await navigator.share({ files: [file], title: `My anime mood is ${aura.name}`, text: `My anime mood is ${aura.name}. What's yours?`, url: shareUrl });
         return;
       }
     } catch (err) {
@@ -82,54 +160,79 @@ function Result({ picks, outcome, onRetake }) {
     a.download = file.name;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-    setNote('Saved to your downloads.');
+    setNote('Saved to your downloads. Add it to your story!');
   }
 
+  const ready = img && waited;
   return (
-    <div className="quiz-result">
-      <CloudBubble>
-        <p className="quiz-kicker">Your anime mood is</p>
-        <h2 className="display quiz-mood" style={{ color: 'var(--navy)' }}>{mood.label}</h2>
-        <p className="quiz-title display">{title}{second && <span> with a hint of {MOOD_BY_ID[second].label.toLowerCase()}</span>}</p>
-        <p>{blurb}</p>
-      </CloudBubble>
-
-      <h2 className="display quiz-h">Try these next</h2>
-      {suggestions === null && <p className="subtitle">Finding shows for you...</p>}
-      {suggestions?.length === 0 && <p className="subtitle">I couldn't reach the anime database for suggestions. You can still share your card.</p>}
-      {suggestions?.length > 0 && (
-        <ul className="quiz-suggest">
-          {suggestions.map((s) => (
-            <li key={s.id}>
-              <Link to={`/anime/${s.id}`} className="quiz-pick-link">
-                <Cover src={s.image} title={s.title} className="quiz-cover" />
-                <span>{s.title}</span>
-                {s.why && <small>{s.why}</small>}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      <h2 className="display quiz-h">Your share card</h2>
+    <div className="qz-result">
       <canvas ref={canvasRef} hidden />
-      {img ? <img className="quiz-card" src={img} alt={`Share card: my anime mood is ${mood.label}`} /> : <div className="quiz-card quiz-card-wait" />}
-      <p className="subtitle">Made for Instagram stories. On a phone you can also press and hold the picture to save it.</p>
-      <div className="quiz-actions">
-        <button type="button" className="btn btn-primary" onClick={share} disabled={!img}>
-          {navigator.canShare ? <Share2 size={16} aria-hidden="true" /> : <Download size={16} aria-hidden="true" />}
-          {navigator.canShare ? 'Share or save card' : 'Download card'}
-        </button>
-        <button type="button" className="btn btn-soft" onClick={onRetake}>
-          <RefreshCw size={16} aria-hidden="true" /> Retake quiz
-        </button>
-      </div>
-      {note && <p className="subtitle" role="status">{note}</p>}
+      {!ready && <Reading />}
+      {ready && (
+        <>
+          <div className="qz-confetti" aria-hidden="true">
+            {CONFETTI.map(([x, d, c, s], i) => (
+              <span key={i} style={{ left: `${x}%`, '--d': `${d}s`, '--c': c, '--s': `${s}px` }} />
+            ))}
+          </div>
+          <p className="qz-eyebrow">your anime mood is</p>
+          <h1 className="qz-aura-name display">{aura.name}</h1>
+          <p className="qz-combo">{aura.combo}</p>
+
+          <img className="quiz-card" src={img} alt={`Share card: my anime mood is ${aura.name}`} />
+          <div className="qz-actions">
+            <button type="button" className="qz-go small" onClick={share}>
+              {navigator.canShare ? <Share2 size={18} aria-hidden="true" /> : <Download size={18} aria-hidden="true" />}
+              {navigator.canShare ? 'Share or save card' : 'Download card'}
+            </button>
+            <a className="qz-x" href={tweet} target="_blank" rel="noreferrer">Share on X</a>
+            <button type="button" className="qz-again" onClick={onRetake}>
+              <RefreshCw size={16} aria-hidden="true" /> Retake
+            </button>
+          </div>
+          <p className="qz-fine" role="status">{note || 'For Instagram: save the card, then add it to your story.'}</p>
+
+          <div className="qz-panel">
+            <p className="qz-blurb">{aura.blurb}</p>
+            <ul className="qz-meters" aria-label="Your mood mix">
+              {meters.map((m) => (
+                <li key={m.id}>
+                  <span>{m.label}</span>
+                  <i><b style={{ width: `${m.pct}%`, background: MOOD_BY_ID[m.id].color }} /></i>
+                  <em>{m.pct}%</em>
+                </li>
+              ))}
+            </ul>
+            <div className="qz-stickers">
+              <div><small>anime weather</small>{aura.weather}</div>
+              <div><small>comfort snack</small>{aura.snack}</div>
+            </div>
+            <p className="qz-friend">Best friends with: <strong>{aura.friend}</strong>. Send them the quiz!</p>
+          </div>
+
+          <h2 className="display qz-h">Try these next</h2>
+          {suggestions?.length === 0 && <p className="subtitle">I couldn't reach the anime database for suggestions, but your card is ready.</p>}
+          {suggestions?.length > 0 && (
+            <ul className="quiz-suggest">
+              {suggestions.map((s) => (
+                <li key={s.id}>
+                  <Link to={`/anime/${s.id}`} className="quiz-pick-link">
+                    <Cover src={s.image} title={s.title} className="quiz-cover" />
+                    <span>{s.title}</span>
+                    {s.why && <small>{s.why}</small>}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
     </div>
   );
 }
 
 export default function Quiz() {
+  const [stage, setStage] = useState('intro');
   const [pool, setPool] = useState({ status: 'loading', pages: [] });
   const [step, setStep] = useState(0);
   const [picked, setPicked] = useState(() => new Set());
@@ -143,7 +246,7 @@ export default function Quiz() {
       .then((pages) => setPool({ status: 'ready', pages }))
       .catch((err) => !ctl.signal.aborted && setPool({ status: 'error', pages: [], message: err.message }));
     return () => ctl.abort();
-  }, [reload]);
+  }, [reload]); // starts on the intro screen, so the shows are ready by the time someone taps Begin
 
   const all = useMemo(() => pool.pages.flat(), [pool.pages]);
   const picks = useMemo(() => all.filter((a) => picked.has(a.id)), [all, picked]);
@@ -157,52 +260,61 @@ export default function Quiz() {
     setStep(n);
     window.scrollTo(0, 0);
   };
+  const retake = () => {
+    setOutcome(null);
+    setPicked(new Set());
+    setStep(0);
+    setStage('intro');
+    setReload((n) => n + 1);
+  };
 
-  if (outcome)
-    return (
-      <>
-        <PageHeader title="Your anime mood" />
-        <Result picks={picks} outcome={outcome} onRetake={() => { setOutcome(null); setPicked(new Set()); setStep(0); setReload((n) => n + 1); }} />
-      </>
-    );
+  if (stage === 'intro') return <Intro onStart={() => setStage('pick')} />;
+  if (outcome) return <Result picks={picks} outcome={outcome} onRetake={retake} />;
 
   const last = step === pool.pages.length - 1;
   return (
-    <>
-      <PageHeader title="Discover your anime mood" subtitle="Tap the shows you love or have watched. Skip any page you like. Pick at least three in total." />
+    <section className="qz-pick">
       {pool.status === 'error' && <ErrorBubble message={pool.message} onRetry={() => setReload((n) => n + 1)} />}
-      {pool.status === 'loading' && <p className="subtitle" aria-busy="true">Gathering shows...</p>}
+      {pool.status === 'loading' && <Reading />}
       {pool.status === 'ready' && (
         <>
-          <p className="quiz-step" role="status">Page {step + 1} of {pool.pages.length}</p>
-          <ul className="quiz-grid">
-            {pool.pages[step].map((a) => (
-              <li key={a.id}>
+          <header className="qz-head">
+            <ol className="qz-progress" aria-hidden="true">
+              {pool.pages.map((_, i) => (
+                <li key={i} className={i === step ? 'now' : i < step ? 'done' : ''} />
+              ))}
+            </ol>
+            <p className="quiz-step" role="status">Page {step + 1} of {pool.pages.length}</p>
+            <h1 className="display qz-prompt">{PROMPTS[Math.min(step, PROMPTS.length - 1)]}</h1>
+          </header>
+          <ul className="quiz-grid" key={step}>
+            {pool.pages[step].map((a, i) => (
+              <li key={a.id} style={{ '--i': i }}>
                 <button type="button" className={`quiz-tile ${picked.has(a.id) ? 'on' : ''}`} aria-pressed={picked.has(a.id)} onClick={() => toggle(a.id)}>
                   <Cover src={a.image} title={a.title} className="quiz-cover" />
                   <span className="quiz-name">{a.title}</span>
-                  {picked.has(a.id) && <Check className="quiz-check" size={18} aria-hidden="true" />}
+                  <Heart className="quiz-heart" size={16} fill="currentColor" aria-hidden="true" />
                 </button>
               </li>
             ))}
           </ul>
           <div className="quiz-bar">
-            <button type="button" className="btn btn-soft" onClick={() => go(step - 1)} disabled={step === 0} aria-label="Previous page">
-              <ArrowLeft size={16} aria-hidden="true" />
+            <button type="button" className="qz-round" onClick={() => go(step - 1)} disabled={step === 0} aria-label="Previous page">
+              <ArrowLeft size={18} aria-hidden="true" />
             </button>
-            <span>{picked.size} picked</span>
+            <span className="qz-count"><Heart size={14} fill="currentColor" aria-hidden="true" /> {picked.size} picked</span>
             {last ? (
-              <button type="button" className="btn btn-primary" disabled={picked.size < MIN_PICKS} onClick={() => setOutcome(scorePicks(picks))}>
-                {picked.size < MIN_PICKS ? `Pick ${MIN_PICKS - picked.size} more` : 'Show my mood'}
+              <button type="button" className="qz-go small" disabled={picked.size < MIN_PICKS} onClick={() => setOutcome(scorePicks(picks))}>
+                {picked.size < MIN_PICKS ? `Pick ${MIN_PICKS - picked.size} more` : <><Sparkles size={16} aria-hidden="true" /> Reveal my mood</>}
               </button>
             ) : (
-              <button type="button" className="btn btn-primary" onClick={() => go(step + 1)}>
+              <button type="button" className="qz-go small" onClick={() => go(step + 1)}>
                 Next <ArrowRight size={16} aria-hidden="true" />
               </button>
             )}
           </div>
         </>
       )}
-    </>
+    </section>
   );
 }
