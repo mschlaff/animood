@@ -44,7 +44,7 @@ with sync_playwright() as p:
     pg.wait_for_selector(".section-title:has-text('Melancholy picks')"); pg.wait_for_function("document.querySelectorAll('.skeleton').length===0 && document.querySelectorAll('a.card-link').length>0",timeout=60000)
     t=titles(pg); check(len(t)==12 and not any("MV" in x for x in t),"Melancholy (Drama+Music): still 12 results, none are MVs (%d)"%len(t))
     pg.get_by_role("radio",name="Hidden gem").click()
-    pg.wait_for_selector(".section-title:has-text('Melancholy hidden gems')"); pg.wait_for_function("document.querySelectorAll('.skeleton').length===0 && document.querySelectorAll('a.card-link').length>0",timeout=60000)
+    pg.wait_for_selector(".section-title:has-text('Melancholy hidden gems')"); pg.wait_for_selector("a.card-link .card-title:has-text('AL ')",timeout=60000)  # old cards can linger while loading
     t=titles(pg); check(t and not any("MV" in x for x in t),"Hidden gem via AniList: no MVs (%d shown)"%len(t))
     print("anilist queries seen:",len(al_q))
     check(al_q and all("format_not_in: [MUSIC]" in q for q in al_q if "Page(" in q),"AniList query excludes MUSIC format server-side")
