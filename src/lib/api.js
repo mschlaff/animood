@@ -162,12 +162,13 @@ function moodAttempts(mood) {
  * Caps the number of requests so a mood click never floods the API.
  */
 async function collect(attempts, runAttempt, { target = PAGE_SIZE, maxRequests = 6 } = {}) {
+  // A wider pool is only a bonus for ranking: after two requests a full page is enough, so moods stay quick.
   const found = [];
   const seen = new Set();
   let requests = 0;
   for (const attempt of attempts) {
     // Count unique titles only: loosened searches often return shows we already have.
-    if (found.length >= target || requests >= maxRequests) break;
+    if (found.length >= target || requests >= maxRequests || (requests >= 2 && found.length >= PAGE_SIZE)) break;
     requests += 1;
     const items = await runAttempt(attempt);
     items.forEach((a) => {
