@@ -49,7 +49,7 @@ export const MERGE = {
 };
 
 // ------------------------------------------------------------------ state
-let state = { status: cloudEnabled ? 'loading' : 'off', user: null, sync: 'idle', lastSync: null, error: null };
+let state = { status: cloudEnabled ? 'loading' : 'off', user: null, sync: 'idle', lastSync: null, error: null, recovery: false };
 const listeners = new Set();
 function set(patch) {
   state = { ...state, ...patch };
@@ -101,7 +101,8 @@ if (cloudEnabled) {
     }, 1200);
   });
 
-  supabase.auth.onAuthStateChange((_event, session) => {
+  supabase.auth.onAuthStateChange((event, session) => {
+    if (event === 'PASSWORD_RECOVERY') set({ recovery: true });
     const user = session?.user ?? null;
     const changed = (user?.id ?? null) !== userId;
     userId = user?.id ?? null;
@@ -140,8 +141,18 @@ export async function signIn(email, password) {
 
 export async function changePassword(password) {
   const { error } = await supabase.auth.updateUser({ password });
+  if (!error) set({ recovery: false });
   return error ? { ok: false, error: friendly(error) } : { ok: true };
 }
+
+/** Emails a reset link. Always reports success so the form can't be used to find out who has an account. */
+export async function sendPasswordReset(email) {
+  const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: here() });
+  if (error && /rate limit|too many|fetch|network/i.test(error.message)) return { ok: false, error: friendly(error) };
+  return { ok: true };
+}
+
+export const dismissRecovery = () => set({ recovery: false });
 
 export async function signOut() {
   await supabase.auth.signOut();

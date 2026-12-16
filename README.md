@@ -73,7 +73,7 @@ The build uses relative asset paths (`base: './'`) and hash routing, so the cont
 Accounts use [Supabase](https://supabase.com) (free tier). The login button only appears once the site is built with a project configured.
 
 1. Create a Supabase project. In **SQL editor**, run [`supabase/schema.sql`](supabase/schema.sql). It creates one table and row level security, so people can only read and write their own rows.
-2. In **Authentication → URL configuration**, set the Site URL to `https://mschlaff.github.io/animood/`.
+2. In **Authentication → URL configuration**, set the Site URL to `https://mschlaff.github.io/animood/`. Add the same URL under **Redirect URLs**; password reset and email confirmation links return there.
 3. In your GitHub repo go to **Settings → Secrets and variables → Actions → Variables** and add `VITE_SUPABASE_URL` (Project URL) and `VITE_SUPABASE_ANON_KEY` (the `anon` public key). The anon key is designed to be public; never use the `service_role` key.
 4. Re-run the **Deploy to GitHub Pages** workflow.
 
