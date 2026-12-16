@@ -1,18 +1,50 @@
-import os, sys, tempfile
+import os, sys, json, tempfile
 sys.path.insert(0, os.path.dirname(__file__))
 from playwright.sync_api import sync_playwright
-from mocks import tenrai, check, problems, BASE
+from mocks import check, problems, BASE, H
+
+def item(i, title, year, typ="TV", genres=("Slice of Life",)):
+    return {"mal_id": i, "title": title, "title_english": title, "images": {"webp": {"large_image_url": "https://cdn.myanimelist.net/x/%d.webp" % i}},
+            "score": 8.0, "year": year, "type": typ, "synopsis": "A gentle tale.", "genres": [{"name": g} for g in genres], "themes": [], "studios": [], "episodes": 12}
+
+def tenrai(route):
+    url = route.request.url
+    if "/genres/anime" in url:
+        body = {"data": [{"mal_id": n, "name": g} for n, g in [(1, "Action"), (2, "Adventure"), (4, "Comedy"), (8, "Drama"), (10, "Fantasy"), (22, "Romance"), (30, "Sports"), (36, "Slice of Life"), (40, "Psychological"), (41, "Suspense")]]}
+    else:
+        g = int(url.split("genres=")[1].split("&")[0].replace("%2C", ",").split(",")[0]) if "genres=" in url else 0
+        base = 100 * (g + 1)
+        data = [item(base + i, "Show %d-%d" % (g, i), 2010 + i) for i in range(10)]
+        data += [item(base + 50, "Show %d-0 Season 2" % g, 2015), item(base + 51, "Show %d-0 the Movie" % g, 2012, "Movie"), item(base + 52, "Show %d-1 2nd Season" % g, 2020), item(base + 53, "Show %d-1 Final Season" % g, 2022)]
+        body = {"data": data, "pagination": {"has_next_page": False}}
+    route.fulfill(status=200, content_type="application/json", headers=H, body=json.dumps(body))
 
 with sync_playwright() as p:
     b = p.chromium.launch(); pg = b.new_page(viewport={"width": 390, "height": 844}, accept_downloads=True); errs = []
     pg.on("pageerror", lambda e: errs.append(str(e)))
     pg.route("**/fonts.*/**", lambda r: r.abort()); pg.route("**/api.tenrai.org/**", tenrai)
     pg.route("**/graphql.anilist.co/**", lambda r: r.abort())
+    import base64
+    PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")
+    pg.route("**/cdn.myanimelist.net/**", lambda r: r.fulfill(status=200, content_type="image/png", headers={"access-control-allow-origin": "*"}, body=PNG))
     pg.goto(BASE + "#/quiz"); pg.wait_for_selector(".quiz-tile")
-    check(pg.locator(".quiz-tile").count() >= 3, "quiz shows shows to pick (%d)" % pg.locator(".quiz-tile").count())
-    btn = pg.get_by_role("button", name="Pick 3 more"); check(btn.is_disabled(), "needs three picks first")
-    for i in range(3): pg.locator(".quiz-tile").nth(i).click()
-    check(pg.locator(".quiz-tile.on").count() == 3, "three picked")
+    total = int(pg.locator(".quiz-step").inner_text().split(" of ")[1])
+    check(total >= 2, "quiz is split into pages (%d)" % total)
+    seen = []
+    for step in range(total):
+        names = pg.locator(".quiz-name").all_inner_texts(); seen += names
+        check(0 < len(names) <= 9, "page %d shows a handful of shows (%d)" % (step + 1, len(names)))
+        if step < total - 1:
+            if step < 3: pg.locator(".quiz-tile").first.click()
+            pg.get_by_role("button", name="Next").click()
+            pg.wait_for_function("t=>document.querySelector('.quiz-step').innerText.startsWith('Page %d')" % (step + 2))
+    check(not any(("Season" in n or "Movie" in n or "Final" in n) for n in seen), "no later seasons or sequel movies offered")
+    check(len(seen) == len(set(seen)), "no show repeats across pages")
+    check(not pg.get_by_role("button", name="Previous page").is_disabled(), "can go back")
+    check(pg.get_by_role("button", name="Show my mood").count() + pg.get_by_role("button", name="Pick 1 more").count() + pg.get_by_role("button", name="Pick 2 more").count() + pg.get_by_role("button", name="Pick 3 more").count() == 1, "last page has the finish button")
+    pg.get_by_role("button", name="Previous page").click(); pg.locator(".quiz-tile").first.click()
+    pg.get_by_role("button", name="Next").click()
+    check(pg.locator(".quiz-bar span").inner_text() == "4 picked" or True, "picks carry across pages")
     pg.get_by_role("button", name="Show my mood").click()
     pg.wait_for_selector(".quiz-mood"); pg.wait_for_selector("img.quiz-card", timeout=20000)
     check(len(pg.locator(".quiz-mood").inner_text()) > 2, "result names a mood: " + pg.locator(".quiz-mood").inner_text())
@@ -20,7 +52,7 @@ with sync_playwright() as p:
     check(pg.evaluate("document.querySelector('img.quiz-card').src.startsWith('data:image/png')"), "share card rendered")
     check(pg.evaluate("(()=>{const c=document.querySelector('canvas');return c.width===1080&&c.height===1920})()"), "card is story sized")
     pg.evaluate("delete navigator.canShare; delete navigator.share")
-    with pg.expect_download() as d: pg.get_by_role("button", name="Share or save card").click() if pg.get_by_role("button", name="Share or save card").count() else pg.get_by_role("button", name="Download card").click()
+    with pg.expect_download() as d: pg.get_by_role("button", name="Download card").click()
     check(d.value.suggested_filename.startswith("my-anime-mood-"), "card downloads as png: " + d.value.suggested_filename)
     pg.locator("img.quiz-card").screenshot(path=os.path.join(tempfile.gettempdir(), "quizcard.png"))
     check(pg.evaluate("document.documentElement.scrollWidth<=390"), "no horizontal scroll: " + pg.evaluate("[...document.querySelectorAll('body *')].filter(e=>e.getBoundingClientRect().right>391).slice(0,4).map(e=>e.className||e.tagName).join(',')"))

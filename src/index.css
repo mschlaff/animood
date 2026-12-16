@@ -1600,3 +1600,9 @@ html { scrollbar-color: #a9d3f0 transparent; }
   gap: 10px;
   margin-top: 6px;
 }
+.quiz-step {
+  margin: 0 0 10px;
+  font-weight: 700;
+  font-size: 13px;
+  opacity: 0.7;
+}

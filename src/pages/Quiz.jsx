@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Check, Download, RefreshCw, Share2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, Download, RefreshCw, Share2 } from 'lucide-react';
 import { MOOD_BY_ID, rankByMood } from '../lib/moods.js';
-import { getTopAnime, recommendForMoods } from '../lib/api.js';
+import { recommendForMoods } from '../lib/api.js';
 import { seriesKey } from '../lib/taste.js';
-import { MIN_PICKS, RESULTS, canvasBlob, drawCard, scorePicks } from '../lib/quiz.js';
+import { MIN_PICKS, RESULTS, canvasBlob, drawCard, firstEntries, scorePicks } from '../lib/quiz.js';
 import { CloudBubble, Cover, ErrorBubble, PageHeader } from '../components/ui.jsx';
 
-const POOL = 36;
+const PAGE_SHOWS = 9;
 
 function shuffle(list) {
   const a = [...list];
@@ -18,25 +18,24 @@ function shuffle(list) {
   return a;
 }
 
-// A mix of crowd favorites and lesser-known shows, one per series, so the picks say something about you.
-async function loadPool(signal) {
-  const runs = await Promise.allSettled([
-    getTopAnime(1, signal, 'popular', 24),
-    getTopAnime(2, signal, 'popular', 24),
-    getTopAnime(1, signal, 'gem', 24),
-  ]);
-  const lists = runs.filter((r) => r.status === 'fulfilled').map((r) => r.value);
-  if (!lists.length) throw runs[0].reason;
-  const seen = new Set();
-  const out = [];
-  lists.flat().forEach((a) => {
-    const k = seriesKey(a.title);
-    if (seen.has(k)) return;
-    seen.add(k);
-    out.push(a);
+// Each page leans toward a different feeling. The pages are not named, so people just pick what they know.
+const CATEGORIES = [['energetic'], ['cozy'], ['melancholy'], ['intense'], ['dreamy']];
+
+async function loadPages(signal) {
+  const runs = await Promise.allSettled(CATEGORIES.map((ids) => recommendForMoods(ids, 1, signal, 'popular', 12)));
+  if (runs.every((r) => r.status === 'rejected')) throw runs[0].reason;
+  const taken = new Set();
+  const pages = [];
+  runs.forEach((r) => {
+    if (r.status !== 'fulfilled') return;
+    const list = firstEntries(r.value)
+      .filter((a) => !taken.has(seriesKey(a.title)))
+      .slice(0, PAGE_SHOWS);
+    list.forEach((a) => taken.add(seriesKey(a.title)));
+    if (list.length) pages.push(list);
   });
-  if (!out.length) throw new Error('empty');
-  return shuffle(out).slice(0, POOL);
+  if (!pages.length) throw new Error('empty');
+  return pages.map(shuffle);
 }
 
 function Result({ picks, outcome, onRetake }) {
@@ -62,7 +61,7 @@ function Result({ picks, outcome, onRetake }) {
 
   useEffect(() => {
     if (!suggestions || !canvasRef.current) return;
-    drawCard(canvasRef.current, { top, second, suggestions: suggestions.slice(0, 3).map((s) => s.title) }).then(() =>
+    drawCard(canvasRef.current, { top, second, suggestions: suggestions.slice(0, 3).map((s) => ({ title: s.title, image: s.image })) }).then(() =>
       setImg(canvasRef.current.toDataURL('image/png')),
     );
   }, [suggestions, top, second]);
@@ -131,45 +130,53 @@ function Result({ picks, outcome, onRetake }) {
 }
 
 export default function Quiz() {
-  const [pool, setPool] = useState({ status: 'loading', items: [] });
+  const [pool, setPool] = useState({ status: 'loading', pages: [] });
+  const [step, setStep] = useState(0);
   const [picked, setPicked] = useState(() => new Set());
   const [outcome, setOutcome] = useState(null);
   const [reload, setReload] = useState(0);
 
   useEffect(() => {
     const ctl = new AbortController();
-    setPool({ status: 'loading', items: [] });
-    loadPool(ctl.signal)
-      .then((items) => setPool({ status: 'ready', items }))
-      .catch((err) => !ctl.signal.aborted && setPool({ status: 'error', items: [], message: err.message }));
+    setPool({ status: 'loading', pages: [] });
+    loadPages(ctl.signal)
+      .then((pages) => setPool({ status: 'ready', pages }))
+      .catch((err) => !ctl.signal.aborted && setPool({ status: 'error', pages: [], message: err.message }));
     return () => ctl.abort();
   }, [reload]);
 
-  const picks = useMemo(() => pool.items.filter((a) => picked.has(a.id)), [pool.items, picked]);
+  const all = useMemo(() => pool.pages.flat(), [pool.pages]);
+  const picks = useMemo(() => all.filter((a) => picked.has(a.id)), [all, picked]);
   const toggle = (id) =>
     setPicked((s) => {
       const n = new Set(s);
       n.has(id) ? n.delete(id) : n.add(id);
       return n;
     });
+  const go = (n) => {
+    setStep(n);
+    window.scrollTo(0, 0);
+  };
 
   if (outcome)
     return (
       <>
         <PageHeader title="Your anime mood" />
-        <Result picks={picks} outcome={outcome} onRetake={() => { setOutcome(null); setPicked(new Set()); setReload((n) => n + 1); }} />
+        <Result picks={picks} outcome={outcome} onRetake={() => { setOutcome(null); setPicked(new Set()); setStep(0); setReload((n) => n + 1); }} />
       </>
     );
 
+  const last = step === pool.pages.length - 1;
   return (
     <>
-      <PageHeader title="Discover your anime mood" subtitle="Tap the shows you love or have watched. Pick at least three, then see your mood." />
+      <PageHeader title="Discover your anime mood" subtitle="Tap the shows you love or have watched. Skip any page you like. Pick at least three in total." />
       {pool.status === 'error' && <ErrorBubble message={pool.message} onRetry={() => setReload((n) => n + 1)} />}
       {pool.status === 'loading' && <p className="subtitle" aria-busy="true">Gathering shows...</p>}
       {pool.status === 'ready' && (
         <>
+          <p className="quiz-step" role="status">Page {step + 1} of {pool.pages.length}</p>
           <ul className="quiz-grid">
-            {pool.items.map((a) => (
+            {pool.pages[step].map((a) => (
               <li key={a.id}>
                 <button type="button" className={`quiz-tile ${picked.has(a.id) ? 'on' : ''}`} aria-pressed={picked.has(a.id)} onClick={() => toggle(a.id)}>
                   <Cover src={a.image} title={a.title} className="quiz-cover" />
@@ -180,10 +187,19 @@ export default function Quiz() {
             ))}
           </ul>
           <div className="quiz-bar">
-            <span>{picked.size} picked</span>
-            <button type="button" className="btn btn-primary" disabled={picked.size < MIN_PICKS} onClick={() => setOutcome(scorePicks(picks))}>
-              {picked.size < MIN_PICKS ? `Pick ${MIN_PICKS - picked.size} more` : 'Show my mood'}
+            <button type="button" className="btn btn-soft" onClick={() => go(step - 1)} disabled={step === 0} aria-label="Previous page">
+              <ArrowLeft size={16} aria-hidden="true" />
             </button>
+            <span>{picked.size} picked</span>
+            {last ? (
+              <button type="button" className="btn btn-primary" disabled={picked.size < MIN_PICKS} onClick={() => setOutcome(scorePicks(picks))}>
+                {picked.size < MIN_PICKS ? `Pick ${MIN_PICKS - picked.size} more` : 'Show my mood'}
+              </button>
+            ) : (
+              <button type="button" className="btn btn-primary" onClick={() => go(step + 1)}>
+                Next <ArrowRight size={16} aria-hidden="true" />
+              </button>
+            )}
           </div>
         </>
       )}
