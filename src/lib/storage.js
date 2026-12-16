@@ -197,6 +197,7 @@ export function useFeedback() {
         [anime.id]: {
           id: anime.id,
           title: anime.title,
+          alt: anime.japaneseTitle ?? null,
           v,
           mood: mood ?? null,
           genres: (anime.genres ?? []).slice(0, 8),

@@ -5,7 +5,7 @@ import { TIERS, getTopAnime, recommendForMoods } from '../lib/api.js';
 import { useFeedback, useMal, useMoodLog, useWatchlist } from '../lib/storage.js';
 import { seedsAsFeedback, seenIds } from '../lib/mal.js';
 import ConnectMal from '../components/ConnectMal.jsx';
-import { isTuned, personalize, ratingCount, tasteSummary } from '../lib/taste.js';
+import { blockedSeries, isRejected, isTuned, personalize, ratingCount, tasteSummary } from '../lib/taste.js';
 import {
   AnimeCard,
   CloudBubble,
@@ -165,7 +165,8 @@ export default function Home() {
   }
 
   // A "Not for me" tap hides the card right away; ranking changes wait for the next load.
-  const shown = result.items.filter((a) => feedback[a.id]?.v !== -1);
+  const blocked = blockedSeries(feedback);
+  const shown = result.items.filter((a) => !isRejected(a, feedback, blocked));
   const count = ratingCount(feedback);
   const malCount = mal?.seeds?.length ?? 0;
   const tuned = isTuned(taught);
@@ -246,7 +247,7 @@ export default function Home() {
 
         {lastHidden && (
           <p className="undo-note" role="status">
-            <span>Hidden “{lastHidden.title}”. You'll see fewer like it.</span>
+            <span>Hidden “{lastHidden.title}” and any other seasons or movies of that series. You'll see fewer like it.</span>
             <button type="button" className="btn btn-soft btn-xs" onClick={undoHide}>
               Undo
             </button>

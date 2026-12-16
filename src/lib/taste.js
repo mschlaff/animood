@@ -20,6 +20,70 @@ const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 
 export const ratingCount = (feedback) => Object.keys(feedback ?? {}).length;
 
+// ---------------------------------------------------------------------------
+// Series blocking: "Not for me" on one season hides every other entry of that series.
+// There is no franchise id in the data, so we compare a normalised "series name": the
+// title cut before any subtitle, with season / part / movie / OVA suffixes removed.
+// ---------------------------------------------------------------------------
+
+const SUFFIXES = [
+  /\s+(?:the\s+)?(?:movie|film|ova|oad|ona|special|specials|tv|recap)\b.*$/,
+  /\s+(?:final|last|new)\s+season$/,
+  /\s+(?:season|part|cour|series|s)\s*\d+$/,
+  /\s+\d+(?:st|nd|rd|th)\s+season$/,
+  /\s+(?:ii|iii|iv|vi|vii|viii|ix)$/,
+];
+
+/** "Gintama: Enchousen", "Gintama Season 4" and "Gintama°" all become "gintama". */
+export function seriesKey(title) {
+  if (!title) return '';
+  let t = String(title).normalize('NFKC').toLowerCase().replace(/\([^)]*\)|\[[^\]]*\]/g, ' ');
+  const colon = t.search(/\s*[:~]/);
+  if (colon >= (hasCjk(t.slice(0, Math.max(colon, 0))) ? 2 : 4)) t = t.slice(0, colon);
+  t = t.replace(/\s+-\s+.*$/, '');
+  let prev;
+  do {
+    prev = t;
+    t = t.trim();
+    SUFFIXES.forEach((re) => {
+      const next = t.replace(re, '');
+      if (next.length >= 3) t = next;
+    });
+    const noNum = t.replace(/\s+\d{1,2}$/, '');
+    if (noNum.length >= 4) t = noNum;
+  } while (t !== prev);
+  return t.replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+}
+
+const hasCjk = (s) => /[^\x00-\x7f]/.test(s);
+const longEnough = (k) => (hasCjk(k) ? k.length >= 2 : k.length >= 5 || k.includes(' '));
+
+function sameSeries(a, b) {
+  if (!a || !b) return false;
+  if (a === b) return true;
+  const [short, long] = a.length <= b.length ? [a, b] : [b, a];
+  return longEnough(short) && long.startsWith(`${short} `);
+}
+
+export const seriesKeysOf = (...titles) => [...new Set(titles.map(seriesKey).filter(Boolean))];
+
+/** Series names of everything you marked "Not for me" (your own ratings, not imported scores). */
+export function blockedSeries(feedback) {
+  const out = new Set();
+  Object.values(feedback ?? {}).forEach((e) => {
+    if (e.v === -1 && !e.seed) seriesKeysOf(e.title, e.alt).forEach((k) => out.add(k));
+  });
+  return [...out];
+}
+
+/** True if you rejected this show directly, or another entry of the same series. */
+export function isRejected(anime, feedback, blocked = blockedSeries(feedback)) {
+  if (feedback?.[anime.id]?.v === -1) return true;
+  if (!blocked.length) return false;
+  const mine = seriesKeysOf(anime.title, anime.japaneseTitle);
+  return mine.some((k) => blocked.some((b) => sameSeries(k, b)));
+}
+
 /** True once there are enough ratings to start re-ranking picks. */
 export const isTuned = (feedback) => ratingCount(feedback) >= MIN_RATINGS_TO_RANK;
 
@@ -69,7 +133,8 @@ function reasonFor(anime, aff, labels) {
  * ratings it also sorts by (score + taste), and attaches a `reason` where taste lifted a pick.
  */
 export function personalize(items, feedback, moodIds = [], size = 12) {
-  const visible = items.filter((a) => feedback?.[a.id]?.v !== -1);
+  const blocked = blockedSeries(feedback);
+  const visible = items.filter((a) => !isRejected(a, feedback, blocked));
   if (!isTuned(feedback)) return visible.slice(0, size);
 
   const { aff, labels } = buildAffinity(feedback, moodIds);
