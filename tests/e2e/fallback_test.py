@@ -61,7 +61,10 @@ with sync_playwright() as p:
     check(any("Tenrai failed" in w for w in warns), "A: fallback logged a warning")
     pg.get_by_role("button", name="Cozy", exact=True).click()
     pg.wait_for_selector(".section-title:has-text('Cozy picks')")
-    pg.wait_for_selector("a.card-link", timeout=20000)
+    for _ in range(80):  # old cards linger for a frame, so wait until the Cozy query has actually gone out and loading is over
+        if any(x["variables"].get("tags") == ["Iyashikei"] for x in al_bodies if "Page(" in x["query"]): break
+        pg.wait_for_timeout(250)
+    pg.wait_for_function("document.querySelectorAll('.skeleton').length===0 && document.querySelectorAll('a.card-link').length>0", timeout=20000)
     check(pg.locator("a.card-link").count() >= 1, "A: Cozy picks load")
     vs = [x["variables"] for x in al_bodies if "Page(" in x["query"]]
     check(any(v.get("tags") == ["Iyashikei"] for v in vs), "A: Cozy maps Iyashikei to an AniList tag")
