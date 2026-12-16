@@ -1227,3 +1227,219 @@ textarea {
   .account-menu { right: -4px; }
 }
 .seen-note a, .taste-row a { color: var(--navy); font-weight: 600; }
+
+/* =====================================================================
+   Kawaii layer: pillowy shapes, sparkles, scallops, gentle bounce.
+   Everything here is decoration on top of the base theme.
+   ===================================================================== */
+:root {
+  --blush: #ff9fc2;
+  --lilac: #b7a2ff;
+  --butter: #ffd966;
+  --pillow: 0 4px 0 rgba(150, 205, 240, 0.7);
+  --bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+::selection { background: #ffd6e6; color: var(--navy); }
+html { scrollbar-color: #a9d3f0 transparent; }
+
+/* --- Sky: polka dots, drifting clouds, twinkling four-point sparkles --- */
+.sky::before {
+  content: '';
+  position: absolute;
+  inset: -40px;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.7) 2px, transparent 2.6px);
+  background-size: 34px 34px;
+  opacity: 0.55;
+  animation: dots 40s linear infinite;
+}
+@keyframes dots { to { transform: translate(34px, 34px); } }
+
+.sky-cloud.c1 { animation: drift 28s ease-in-out infinite alternate; }
+.sky-cloud.c2 { animation: drift 34s ease-in-out infinite alternate-reverse; }
+.sky-cloud.c3 { width: 240px; height: 240px; top: 42%; right: -90px; background: #fff; opacity: 0.5; animation: drift 30s ease-in-out infinite alternate; }
+@keyframes drift { to { transform: translateX(60px) translateY(24px); } }
+
+.sparkle {
+  position: absolute;
+  background: #fff;
+  clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+  scale: 1.5;
+  filter: drop-shadow(0 0 5px rgba(255, 255, 255, 0.95)) drop-shadow(0 1px 2px rgba(80, 140, 200, 0.35));
+  animation: sparkle 3.2s ease-in-out infinite;
+}
+.sparkle.blush { background: var(--blush); }
+.sparkle.lilac { background: var(--lilac); }
+.sparkle.butter { background: var(--butter); }
+@keyframes sparkle {
+  0%, 100% { transform: scale(0.55) rotate(0deg); opacity: 0.45; }
+  50% { transform: scale(1.1) rotate(25deg); opacity: 1; }
+}
+
+/* --- Header: frosted bar with a scalloped, cloud-like edge --- */
+.topbar { border-bottom: 0; background: rgba(240, 249, 255, 0.88); }
+.topbar::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  height: 10px;
+  pointer-events: none;
+  background: radial-gradient(circle at 10px 0, rgba(240, 249, 255, 0.88) 9.5px, transparent 10.5px) 0 0 / 20px 10px repeat-x;
+}
+.logo { position: relative; text-shadow: 0 2px 0 #fff, 0 4px 10px rgba(110, 170, 230, 0.4); }
+.logo svg { color: var(--navy); animation: sway 4s ease-in-out infinite; transform-origin: 50% 100%; }
+.logo::after {
+  content: '';
+  position: absolute;
+  top: -2px;
+  right: -14px;
+  width: 11px;
+  height: 11px;
+  background: var(--butter);
+  clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+  animation: sparkle 2.6s ease-in-out infinite;
+}
+@keyframes sway { 0%, 100% { transform: rotate(-8deg); } 50% { transform: rotate(8deg); } }
+
+/* --- Headings: sticker text with a little wave underneath --- */
+.display { text-shadow: 0 2px 0 #fff, 0 5px 12px rgba(110, 170, 230, 0.35); }
+.section-title, .page-header h1 { position: relative; display: inline-block; padding-bottom: 8px; }
+.section-title::after, .page-header h1::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 56px;
+  height: 7px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='7' viewBox='0 0 28 7'%3E%3Cpath d='M0 3.5 Q7 -1 14 3.5 T28 3.5' fill='none' stroke='%237fbfee' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E") repeat-x;
+}
+.modal .section-title::after, .profile-section .section-title::after { display: none; }
+.modal .section-title, .profile-section .section-title { padding-bottom: 0; }
+
+/* --- Buttons: pillowy, squish when pressed --- */
+.btn { transition: transform 0.18s var(--bounce), box-shadow 0.18s, background 0.2s; }
+.btn:hover:not(:disabled) { transform: translateY(-2px) scale(1.03); }
+.btn:active:not(:disabled) { transform: translateY(2px) scale(0.98); }
+.btn-primary {
+  background: linear-gradient(180deg, #34508a 0%, var(--navy) 100%);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.28), 0 4px 0 #0e1830, 0 8px 14px rgba(27, 42, 74, 0.25);
+}
+.btn-primary:active:not(:disabled) { box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.2), 0 1px 0 #0e1830; }
+.btn-soft {
+  background: linear-gradient(180deg, #fff 0%, #f1f9ff 100%);
+  box-shadow: 0 0 0 2px #fff, var(--pillow), 0 8px 14px rgba(111, 168, 220, 0.18);
+}
+.btn-soft:active:not(:disabled) { box-shadow: 0 0 0 2px #fff, 0 1px 0 rgba(150, 205, 240, 0.7); }
+.btn-ghost:hover { background: rgba(255, 255, 255, 0.75); }
+
+/* --- Mood chips: candy bubbles, active ones get a sparkle --- */
+.chip {
+  border-width: 2px;
+  background: linear-gradient(180deg, #fff, #f1f9ff);
+  box-shadow: var(--pillow);
+  transition: transform 0.18s var(--bounce), box-shadow 0.18s, background 0.2s, color 0.2s;
+}
+.chip:hover { transform: translateY(-3px) rotate(-1.5deg); }
+.chip:active { transform: translateY(2px) scale(0.96); box-shadow: 0 1px 0 rgba(150, 205, 240, 0.7); }
+.chip.active { position: relative; background: linear-gradient(180deg, #34508a, var(--navy)); box-shadow: 0 4px 0 #0e1830; }
+.chip.active::after {
+  content: '';
+  position: absolute;
+  top: -7px;
+  right: -4px;
+  width: 15px;
+  height: 15px;
+  background: var(--butter);
+  clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+  animation: sparkle 2.2s ease-in-out infinite;
+}
+
+/* --- Cards: soft stickers with a thick puffy edge --- */
+.card {
+  border: 2px solid #fff;
+  border-radius: 26px;
+  box-shadow: 0 5px 0 rgba(170, 214, 242, 0.55), 0 12px 26px rgba(70, 130, 190, 0.12);
+}
+.anime-tile { transition: transform 0.25s var(--bounce), box-shadow 0.2s; }
+.anime-tile:hover { transform: translateY(-5px) rotate(-0.6deg); box-shadow: 0 8px 0 rgba(170, 214, 242, 0.6), 0 18px 30px rgba(70, 130, 190, 0.18); }
+.anime-tile:nth-child(even):hover { transform: translateY(-5px) rotate(0.6deg); }
+.anime-tile.is-loved { box-shadow: 0 0 0 3px var(--blush), 0 5px 0 rgba(255, 194, 216, 0.55); }
+.card-link { border-radius: 24px 24px 0 0; }
+.card-cover, .details-cover, .wl-cover { border-radius: 18px; border: 3px solid #fff; box-shadow: 0 3px 0 rgba(170, 214, 242, 0.7), 0 6px 12px rgba(70, 130, 190, 0.18); }
+.card-title { font-family: var(--font-display); }
+
+/* --- Tags: pastel candies --- */
+.tag { padding: 3px 11px; border: 1.5px solid rgba(255, 255, 255, 0.9); box-shadow: 0 2px 0 rgba(170, 214, 242, 0.5); }
+.tags .tag:nth-child(3n+2) { background: #efe9ff; }
+.tags .tag:nth-child(3n+3) { background: #ffe9f2; }
+.score svg { color: #ffc84a; fill: #ffc84a; filter: drop-shadow(0 0 3px rgba(255, 200, 74, 0.6)); animation: twinkle 2.8s ease-in-out infinite; }
+
+/* --- Rating buttons: the heart pops --- */
+.fb { border-width: 2px; box-shadow: 0 3px 0 rgba(170, 214, 242, 0.55); transition: transform 0.18s var(--bounce), background 0.2s, color 0.2s, border-color 0.2s, box-shadow 0.18s; }
+.fb:hover:not(:disabled) { transform: translateY(-2px) scale(1.05); }
+.fb:active:not(:disabled) { transform: translateY(2px) scale(0.95); box-shadow: none; }
+.fb-yes.on svg { fill: currentColor; animation: pop 0.45s var(--bounce); }
+.fb-no.on svg { animation: pop 0.45s var(--bounce); }
+@keyframes pop { 0% { transform: scale(0.3) rotate(-20deg); } 60% { transform: scale(1.5) rotate(8deg); } 100% { transform: scale(1) rotate(0); } }
+
+/* --- Bubbles, toggles, inputs --- */
+.cloud { box-shadow: 0 4px 0 rgba(150, 205, 240, 0.5), 0 10px 20px rgba(111, 168, 220, 0.22); border: 2px solid rgba(255, 255, 255, 0.8); }
+.user-bubble { box-shadow: 0 4px 0 #0e1830; }
+.cloud-input, .mal-input, .auth-form input, .field input { border-width: 2px; box-shadow: inset 0 2px 4px rgba(111, 168, 220, 0.12); }
+.tier-toggle { box-shadow: 0 0 0 2px #fff, var(--pillow); }
+.undo-note, .notice { border: 2px solid #fff; box-shadow: 0 3px 0 rgba(170, 214, 242, 0.55); }
+.modal { border-radius: 30px; border: 3px solid #fff; box-shadow: 0 8px 0 rgba(170, 214, 242, 0.7), 0 30px 60px rgba(27, 42, 74, 0.35); animation: pop-in 0.35s var(--bounce); }
+@keyframes pop-in { from { transform: scale(0.85) translateY(12px); opacity: 0; } }
+.swatch.on { animation: pop 0.4s var(--bounce); }
+
+/* --- Progress: candy stripes --- */
+.progress { box-shadow: inset 0 2px 3px rgba(111, 168, 220, 0.25); }
+.progress-fill {
+  background: repeating-linear-gradient(-45deg, #5a9bd8 0 10px, #7fb6e8 10px 20px);
+  background-size: 28px 28px;
+  animation: stripes 1.2s linear infinite;
+}
+@keyframes stripes { to { background-position: 28px 0; } }
+
+/* --- Bottom nav: floating pill; active tab bounces in --- */
+.nav-bottom {
+  left: 12px;
+  right: 12px;
+  bottom: calc(10px + env(safe-area-inset-bottom));
+  padding: 6px;
+  border: 2px solid #fff;
+  border-radius: 30px;
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 5px 0 rgba(170, 214, 242, 0.6), 0 14px 26px rgba(27, 42, 74, 0.18);
+}
+.nav-bottom .nav-item { padding: 6px 20px; border-radius: 22px; }
+.nav-item.active svg { animation: pop 0.5s var(--bounce); }
+.nav-bottom .nav-item.active { background: linear-gradient(180deg, #e3f3ff, #cfe8fb); }
+.nav-top .nav-item.active { box-shadow: 0 0 0 2px #fff, var(--pillow); }
+
+/* --- Footer: scalloped cloud edge --- */
+.footer { position: relative; padding-top: 34px; }
+.footer::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 18px;
+  background: radial-gradient(circle at 14px 18px, rgba(255, 255, 255, 0.75) 13px, transparent 14px) 0 0 / 28px 18px repeat-x;
+}
+
+/* --- Gentle motion for those who want it --- */
+.anime-tile, .state, .undo-note { animation: rise 0.45s var(--bounce) both; }
+@keyframes rise { from { transform: translateY(14px) scale(0.97); opacity: 0; } }
+.grid > .anime-tile:nth-child(2) { animation-delay: 0.04s; }
+.grid > .anime-tile:nth-child(3) { animation-delay: 0.08s; }
+.grid > .anime-tile:nth-child(4) { animation-delay: 0.12s; }
+.grid > .anime-tile:nth-child(n+5) { animation-delay: 0.16s; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

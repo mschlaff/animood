@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Send, Star, Bookmark, ThumbsUp, ThumbsDown } from 'lucide-react';
+import { Send, Star, Bookmark, Heart, CloudOff } from 'lucide-react';
 import { MOODS, moodLabel } from '../lib/moods.js';
 
 /** App-side chat bubble drawn as a little cloud. */
@@ -142,7 +142,7 @@ export function FeedbackButtons({ value, onRate }) {
         aria-pressed={value === 1}
         onClick={() => onRate(1)}
       >
-        <ThumbsUp size={14} /> Fits me
+        <Heart size={14} /> Fits me
       </button>
       <button
         type="button"
@@ -150,7 +150,7 @@ export function FeedbackButtons({ value, onRate }) {
         aria-pressed={value === -1}
         onClick={() => onRate(-1)}
       >
-        <ThumbsDown size={14} /> Not for me
+        <CloudOff size={14} /> Not for me
       </button>
     </div>
   );
