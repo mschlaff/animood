@@ -68,7 +68,7 @@ def anilist(route):
         route.fulfill(status=204, headers={"access-control-allow-origin": "*", "access-control-allow-headers": "content-type,accept", "access-control-allow-methods": "POST"}); return
     body = json.loads(req.post_data)
     v = body["variables"]
-    al_vars.append(v)
+    if "popMin" in v or "popMax" in v or "sort" in v: al_vars.append(v)  # list queries only (not the sequel lookups)
     n = len(v.get("genres") or []) + len(v.get("tags") or [])
     media = []
     if n <= 1:

@@ -395,11 +395,11 @@ export function firstOfFranchise(items, relations) {
 }
 
 /** Pick the first season / first movie of every series, one entry per series, keeping the order given. */
-export function firstEntries(items) {
+export function firstEntries(items, { keepBlocked = false } = {}) {
   const best = [];
   items.forEach((a) => {
     const k = seriesKey(a.title);
-    if (!k || isBlocked(a) || SEQUEL.test(a.title) || (a.type && !['TV', 'Movie', 'ONA'].includes(a.type))) return;
+    if (!k || (!keepBlocked && isBlocked(a)) || SEQUEL.test(a.title) || (a.type && !['TV', 'Movie', 'ONA'].includes(a.type))) return;
     const slot = best.find((b) => sameKey(b.k, k));
     if (!slot) return best.push({ k, a });
     const earlier = (a.year ?? 9999) < (slot.a.year ?? 9999) || ((a.year ?? 9999) === (slot.a.year ?? 9999) && a.type === 'TV' && slot.a.type !== 'TV');

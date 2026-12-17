@@ -73,3 +73,12 @@ console.log('stages ok');
   assert.deepEqual(applyGenres(list, 'Comedy', ['Romance']).map((a) => a.id), []);
   assert.equal(applyGenres(list, null, []).length, 3);
 }
+
+// Home page: one entry per series, first season only (these were all showing up together).
+{
+  const t = (title, year, type = 'TV') => ({ id: title, title, year, type });
+  const list = [t('Natsume Yuujinchou Shi', 2012), t('Natsume Yuujinchou', 2008), t('Natsume Yuujinchou Roku', 2017), t('Natsume Yuujinchou Go', 2016), t('Mushishi Zoku Shou', 2014), t('Mushishi', 2005), t('Mushishi Zoku Shou 2nd Season', 2014), t('Mushishi Special: Hihamukage', 2014, 'Special'), t('Naruto', 2002)];
+  const out = firstEntries(list, { keepBlocked: true }).map((a) => a.title);
+  assert.deepEqual(out.sort(), ['Mushishi', 'Naruto', 'Natsume Yuujinchou']);
+  assert.ok(!firstEntries(list).some((a) => a.title === 'Naruto')); // the quiz still blocks it
+}

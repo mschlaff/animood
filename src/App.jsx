@@ -9,6 +9,7 @@ import Watchlist from './pages/Watchlist.jsx';
 import Timeline from './pages/Timeline.jsx';
 import Profile from './pages/Profile.jsx';
 import Quiz from './pages/Quiz.jsx';
+import Taste from './pages/Taste.jsx';
 import { applyTheme } from './lib/theme.js';
 import { useProfile } from './lib/storage.js';
 
@@ -76,6 +77,7 @@ export default function App() {
           <Route path="/watchlist" element={<Watchlist />} />
           <Route path="/timeline" element={<Timeline />} />
           <Route path="/quiz" element={<Quiz />} />
+          <Route path="/taste" element={<Taste />} />
           <Route path="/profile" element={<Profile />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

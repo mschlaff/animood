@@ -526,7 +526,8 @@ button:disabled {
   gap: 8px;
 }
 
-.card {
+.card,
+.taste-invite {
   background: var(--card);
   border-radius: 20px;
   box-shadow: var(--shadow);
@@ -2285,3 +2286,10 @@ html { scrollbar-color: var(--tint) transparent; }
 .avoid-panel { flex-basis: 100%; }
 .genre-chip { flex: none; border: 1.5px solid var(--line); background: #fff; color: var(--navy); border-radius: 999px; padding: 5px 12px; font-weight: 700; font-size: 13px; cursor: pointer; }
 .genre-chip.on { background: var(--navy); color: #fff; border-color: var(--navy); }
+
+/* taste survey */
+.taste-page { display: flex; flex-direction: column; gap: 16px; max-width: 760px; }
+.taste-invite { padding: 14px 18px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin: 10px 0 4px; max-width: 640px; }
+.taste-title { margin: 0 0 4px; font-size: 20px; }
+.taste-actions { margin-top: 4px; }
+.taste-page .genre-chips { flex-wrap: wrap; overflow: visible; }

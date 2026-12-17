@@ -10,7 +10,7 @@ def check(c,m):
 MV_SYNOPSES=["Official music video for the band's single.","A MUSIC VIDEOS compilation.","Music-Video directed by X."]
 def item(i, gid):
     kind=i%4
-    base={"mal_id":gid*1000+i,"title":"Show %d-%d"%(gid,i),"score":8.0,"members":300000,"images":{},"genres":[],"type":"TV",
+    base={"mal_id":gid*1000+i,"title":"Show%dx%d"%(gid,i),"score":8.0,"members":300000,"images":{},"genres":[],"type":"TV",
           "synopsis":"A normal story about friends and music."}
     if kind==1: base.update(type="Music", synopsis="", title="MV-type %d"%i)
     if kind==2: base.update(synopsis=MV_SYNOPSES[i%3], title="MV-desc %d"%i)
@@ -42,11 +42,13 @@ with sync_playwright() as p:
     t=titles(pg); check(t and not any("MV" in x for x in t),"Today's picks: no music videos (%d shown)"%len(t))
     pg.get_by_role("button",name="Melancholy",exact=True).click()
     pg.wait_for_selector(".section-title:has-text('Melancholy picks')"); pg.wait_for_function("document.querySelectorAll('.skeleton').length===0 && document.querySelectorAll('a.card-link').length>0",timeout=60000)
+    try: pg.wait_for_function("document.querySelectorAll('a.card-link').length===12",timeout=30000)
+    except Exception: pass
     t=titles(pg); check(len(t)==12 and not any("MV" in x for x in t),"Melancholy (Drama+Music): still 12 results, none are MVs (%d)"%len(t))
     pg.get_by_role("radio",name="Hidden gem").click()
     pg.wait_for_selector(".section-title:has-text('Melancholy hidden gems')"); pg.wait_for_selector("a.card-link .card-title:has-text('AL ')",timeout=60000)  # old cards can linger while loading
     t=titles(pg); check(t and not any("MV" in x for x in t),"Hidden gem via AniList: no MVs (%d shown)"%len(t))
     print("anilist queries seen:",len(al_q))
-    check(al_q and all("format_not_in: [MUSIC]" in q for q in al_q if "Page(" in q),"AniList query excludes MUSIC format server-side")
+    check(al_q and all("format_not_in: [MUSIC]" in q for q in al_q if "Page(" in q and "relations" not in q),"AniList query excludes MUSIC format server-side")
     b.close()
 print("\nRESULT:","ALL PASSED" if not problems else "FAILURES: %s"%problems); sys.exit(1 if problems else 0)

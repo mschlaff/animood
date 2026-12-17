@@ -10,6 +10,7 @@ import { SYNC_KEYS } from '../lib/sync.js';
 import { readKey } from '../lib/storage.js';
 import { DEFAULT_THEME, THEMES, themeDots } from '../lib/theme.js';
 import { GENRES } from '../lib/genres.js';
+import { Link } from 'react-router-dom';
 import { GenreChips } from '../components/ui.jsx';
 
 const SYNC_TEXT = { idle: 'Ready', syncing: 'Saving…', saved: 'Saved to your account', error: 'Not saved' };
@@ -171,6 +172,18 @@ export default function Profile() {
           })}
         </div>
         {signedIn && <p className="meta">Saved to your account.</p>}
+      </Section>
+
+      <Section title="Taste survey">
+        <p className="meta">
+          {profile.taste ? `You love ${[...(profile.taste.moods ?? []), ...(profile.taste.likes ?? [])].length} moods and genres.` : 'Tell animood what you love and what you can\'t stand.'}
+        </p>
+        <div className="row">
+          <Link to="/taste" className="btn btn-soft btn-xs">{profile.taste ? 'Edit your taste' : 'Take the survey'}</Link>
+          {profile.taste && (
+            <button type="button" className="btn btn-ghost btn-xs" onClick={() => update({ taste: null, tasteSkipped: false })}>Clear my likes</button>
+          )}
+        </div>
       </Section>
 
       <Section title="Genres you never want to see">

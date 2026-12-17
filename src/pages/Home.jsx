@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarPlus, Check, RefreshCw, Sparkles } from 'lucide-react';
 import { rankByMood, MOOD_BY_ID, matchMoodsFromText } from '../lib/moods.js';
-import { TIERS, getTopAnime, recommendForMoods } from '../lib/api.js';
+import { TIERS, getRelationsForMalIds, getTopAnime, recommendForMoods } from '../lib/api.js';
+import { firstEntries, firstOfFranchise } from '../lib/quiz.js';
 import { useFeedback, useMal, useMoodLog, useProfile, useWatchlist } from '../lib/storage.js';
 import { GENRES, applyGenres } from '../lib/genres.js';
+import { surveySeeds } from '../lib/survey.js';
 import { seedsAsFeedback, seenIds } from '../lib/mal.js';
 import { Link } from 'react-router-dom';
 import { blockedSeries, isRejected, isTuned, personalize, ratingCount, tasteSummary } from '../lib/taste.js';
@@ -25,6 +27,11 @@ const PAGE_SIZE = 12;
 const HIDE_POOL = 36; // bigger pool when hiding seen shows, so there is still a full page after filtering
 const TUNED_POOL = 24; // once tuned, fetch extra candidates so re-ranking has room to work
 const TIER_KEY = 'animood:tier';
+// Each time the site is opened the lists start a few pages in, so the front page isn't the same top 12 every visit.
+// Automated browsers (tests) get a fixed order so results are repeatable; sessionStorage 'animood:random' = '1' turns it back on.
+const RANDOM = !navigator.webdriver || sessionStorage.getItem('animood:random') === '1';
+const SHIFT = RANDOM ? Math.floor(Math.random() * 6) : 0;
+const shuffled = (list) => (!RANDOM ? list : list.map((a) => [Math.random(), a]).sort((x, y) => x[0] - y[0]).map(([, a]) => a));
 
 function savedTier() {
   try {
@@ -44,6 +51,16 @@ function savedView() {
     return JSON.parse(sessionStorage.getItem(VIEW_KEY) ?? '{}') ?? {};
   } catch {
     return {};
+  }
+}
+
+// Only first seasons and first movies: one entry per series by title, then drop anything the data says has a prequel.
+async function firstOnly(items, signal) {
+  const list = firstEntries(items, { keepBlocked: true });
+  try {
+    return firstOfFranchise(list, await getRelationsForMalIds(list.map((a) => a.id), signal));
+  } catch {
+    return list; // relations are a bonus: if they can't be loaded the title check still ran
   }
 }
 
@@ -75,7 +92,8 @@ export default function Home() {
 
   // Your MyAnimeList scores count as ratings for taste; your own taps win over them.
   const malSeeds = useMemo(() => seedsAsFeedback(mal?.seeds), [mal]);
-  const taught = useMemo(() => ({ ...malSeeds, ...feedback }), [malSeeds, feedback]);
+  const surveySeedsMemo = useMemo(() => surveySeeds(profile.taste), [profile.taste]);
+  const taught = useMemo(() => ({ ...malSeeds, ...surveySeedsMemo, ...feedback }), [malSeeds, surveySeedsMemo, feedback]);
   const taughtRef = useRef(taught);
   taughtRef.current = taught;
 
@@ -143,12 +161,22 @@ export default function Home() {
         // A genre is matched on the shows we get back, so look through a few pages' worth to have enough of it.
         const wide = genre ? 3 : 1;
         const batches = await Promise.all(
-          Array.from({ length: wide }, (_, i) => (page - 1) * wide + i + 1).map((p) =>
+          Array.from({ length: wide }, (_, i) => (page - 1) * wide + i + 1 + SHIFT).map((p) =>
             ids.length ? recommendForMoods(ids, p, controller.signal, tier, size).catch(() => []) : getTopAnime(p, controller.signal, tier, size).catch(() => []),
           ),
         );
         const seen = new Set();
-        const pool = batches.flat().filter((a) => !seen.has(a.id) && seen.add(a.id));
+        let pool = shuffled(batches.flat().filter((a) => !seen.has(a.id) && seen.add(a.id)));
+        if (!pool.length) {
+          // Nothing that far in (a narrow mood or tier): fall back to the start of the list.
+          const back = await Promise.all(
+            Array.from({ length: wide }, (_, i) => (page - 1) * wide + i + 1).map((p) =>
+              ids.length ? recommendForMoods(ids, p, controller.signal, tier, size).catch(() => []) : getTopAnime(p, controller.signal, tier, size).catch(() => []),
+            ),
+          );
+          pool = shuffled(back.flat().filter((a) => !seen.has(a.id) && seen.add(a.id)));
+        }
+        pool = await firstOnly(pool, controller.signal);
         if (!pool.length && batches.length) await (ids.length ? recommendForMoods(ids, page, controller.signal, tier, size) : getTopAnime(page, controller.signal, tier, size)); // all failed: surface the error
         const raw = applyGenres(pool, genre, avoid);
         const unseen = filtering ? raw.filter((a) => !seenRef.current.has(String(a.id))) : raw;
@@ -240,6 +268,7 @@ export default function Home() {
   const shown = result.items.filter((a) => !isRejected(a, feedback, blocked));
   const count = ratingCount(feedback);
   const malCount = mal?.seeds?.length ?? 0;
+  const surveyCount = Object.keys(surveySeedsMemo).length;
   const tuned = isTuned(taught);
   const taste = tasteSummary(taught, moodIds);
 
@@ -270,6 +299,19 @@ export default function Home() {
           </CloudBubble>
         )}
       </section>
+
+      {!profile.taste && !profile.tasteSkipped && (
+        <section className="taste-invite" aria-label="Taste survey">
+          <div>
+            <h2 className="display taste-title">Make your picks yours</h2>
+            <p className="meta">A 30-second survey: pick the moods and genres you love, and the ones you can't stand.</p>
+          </div>
+          <div className="row">
+            <Link to="/taste" className="btn btn-primary btn-xs">Take the survey</Link>
+            <button type="button" className="btn btn-ghost btn-xs" onClick={() => updateProfile({ tasteSkipped: true })}>Not now</button>
+          </div>
+        </section>
+      )}
 
       <section aria-live="polite">
         <div className="section-bar">
@@ -303,17 +345,17 @@ export default function Home() {
         </div>
 
         <div className="taste-row">
-          {count === 0 && malCount === 0 && (
+          {count === 0 && malCount === 0 && surveyCount === 0 && (
             <span className="meta">
               Tap “Fits me” or “Not for me” to teach animood your taste.{' '}
               {!mal && <Link to="/profile">Connect MyAnimeList</Link>}
             </span>
           )}
-          {(count > 0 || malCount > 0) && (
+          {(count > 0 || malCount > 0 || surveyCount > 0) && (
             <>
               <span className="tag tag-taste" title={taste.likes.length ? `You lean toward: ${taste.likes.join(', ')}` : undefined}>
                 <Sparkles size={13} aria-hidden="true" />
-                {tuned ? 'Tuned to you' : 'Learning your taste'} · {count} rating{count === 1 ? '' : 's'}{malCount > 0 ? ` + ${malCount} from MyAnimeList` : ''}
+                {tuned ? 'Tuned to you' : 'Learning your taste'} · {count} rating{count === 1 ? '' : 's'}{malCount > 0 ? ` + ${malCount} from MyAnimeList` : ''}{surveyCount > 0 ? ' + your taste survey' : ''}
               </span>
               {tuned && taste.likes.length > 0 && <span className="meta">Leaning toward {taste.likes.join(', ')}</span>}
               {!tuned && <span className="meta">Rate one more to start tuning picks</span>}

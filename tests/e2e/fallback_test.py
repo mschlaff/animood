@@ -87,7 +87,7 @@ with sync_playwright() as p:
     pg = ctx.new_page()
     pg.route("**/fonts.*/**", lambda r: r.abort())
     al_calls = []
-    pg.route("**/graphql.anilist.co/**", lambda r: (al_calls.append(1), r.abort()))
+    pg.route("**/graphql.anilist.co/**", lambda r: (al_calls.append(r.request.post_data or ''), r.abort()))
     def tenrai(r):
         path = r.request.url.split("/v1", 1)[1]
         if path.startswith("/top/anime"):
@@ -99,7 +99,7 @@ with sync_playwright() as p:
     pg.goto(BASE)
     pg.wait_for_selector("a.card-link", timeout=20000)
     check("Tenrai Top" in pg.inner_text(".grid"), "B: Tenrai used when reachable")
-    check(not al_calls, "B: AniList not called when Tenrai works")
+    check(all("relations" in q for q in al_calls), "B: AniList only asked about sequels (no lists) when Tenrai works")
     ctx.close()
 
     # Scenario C: everything down -> friendly error, no crash
