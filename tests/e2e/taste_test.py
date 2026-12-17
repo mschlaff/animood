@@ -22,9 +22,11 @@ with sync_playwright() as p:
     ctx = b.new_context(viewport={"width": 1100, "height": 900}); pg = ctx.new_page()
     pg.route("**/fonts.*/**", lambda r: r.abort()); pg.route("**/api.tenrai.org/**", tenrai); pg.route("**/graphql.anilist.co/**", lambda r: r.abort("failed"))
     pg.add_init_script("sessionStorage.setItem('animood:random', '1')")
+    pg.goto(BASE)
     for _ in range(10):
-        pg.goto(BASE); pg.reload(); pg.wait_for_selector("a.card-link", timeout=20000); pg.wait_for_function(ready)
+        pg.wait_for_selector("a.card-link", timeout=20000); pg.wait_for_function(ready)
         firsts.add(tuple(pg.locator("a.card-link").evaluate_all("els => els.map(e => e.getAttribute('href'))")))
+        pg.reload()
     ctx.close()
     check(len(firsts) >= 3, "Front page differs between visits (%d different lists in 10 loads)" % len(firsts))
 

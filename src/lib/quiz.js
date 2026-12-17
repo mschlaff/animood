@@ -73,6 +73,32 @@ export function auraFor(top, second) {
   };
 }
 
+// Challenge links: a result travels in the link as "calm.82-cozy.60-dreamy.41" (mood, percent), so a friend can compare against it.
+export const encodeResult = (meters) => meters.map((m) => `${m.id}.${m.pct}`).join('-');
+
+/** The meters, rebuilt from a link, or null when the link isn't a real result. */
+export function decodeResult(code) {
+  const parts = String(code ?? '').split('-');
+  if (!code || parts.length > 3) return null;
+  const meters = parts.map((p) => {
+    const [id, pct] = p.split('.');
+    return ALIAS[id] && /^\d{1,2}$/.test(pct ?? '') && +pct > 0 ? { id, label: ALIAS[id], pct: +pct } : null;
+  });
+  return meters.every(Boolean) && new Set(meters.map((m) => m.id)).size === meters.length ? meters : null;
+}
+
+/** How alike two mood mixes are, 15 to 99 (the mixes are compared as directions, so two people who both lean cozy match even if one leans harder). */
+export function matchPct(a, b) {
+  const vec = (meters) => Object.fromEntries(meters.map((m) => [m.id, m.pct]));
+  const [x, y] = [vec(a), vec(b)];
+  const dot = Object.keys(x).reduce((s, k) => s + x[k] * (y[k] ?? 0), 0);
+  const len = (v) => Math.sqrt(Object.values(v).reduce((s, n) => s + n * n, 0));
+  return Math.min(99, Math.round(15 + 85 * (dot / (len(x) * len(y)))));
+}
+
+export const matchLine = (pct) =>
+  pct >= 85 ? 'Basically the same little cloud.' : pct >= 65 ? 'Same sky, slightly different weather.' : pct >= 40 ? 'Different clouds, same horizon.' : pct >= 25 ? 'Opposites attract. Swap watchlists.' : 'Totally different skies. Make them watch your favorite.';
+
 const stats = new WeakMap(); // pool -> per-mood { mean, sd } of mood fit, so a mood that scores high on everything does not win every time
 function poolStats(pool) {
   if (!stats.has(pool)) {

@@ -82,3 +82,17 @@ console.log('stages ok');
   assert.deepEqual(out.sort(), ['Mushishi', 'Naruto', 'Natsume Yuujinchou']);
   assert.ok(!firstEntries(list).some((a) => a.title === 'Naruto')); // the quiz still blocks it
 }
+
+// Friend challenge links
+{
+  const { encodeResult, decodeResult, matchPct } = await import('../../src/lib/quiz.js');
+  const mine = [{ id: 'calm', label: 'Still Water', pct: 99 }, { id: 'cozy', label: 'Blanket Weather', pct: 70 }, { id: 'dreamy', label: 'Starlit Haze', pct: 40 }];
+  const code = encodeResult(mine);
+  assert.equal(code, 'calm.99-cozy.70-dreamy.40');
+  assert.deepEqual(decodeResult(code).map((m) => m.id), ['calm', 'cozy', 'dreamy']);
+  for (const bad of [null, '', 'nope.50', 'calm.abc', 'calm.0', 'calm.150', 'calm.50-calm.40', 'a.1-b.1-c.1-d.1', 'calm.50-cozy']) assert.equal(decodeResult(bad), null, bad);
+  assert.equal(matchPct(mine, decodeResult(code)), 99); // the same mix
+  assert.ok(matchPct(mine, decodeResult('intense.90-energetic.50')) <= 20); // nothing in common
+  const near = matchPct(mine, decodeResult('calm.60-cozy.80'));
+  assert.ok(near > 80 && near < 99, `similar mixes land in between (${near})`);
+}

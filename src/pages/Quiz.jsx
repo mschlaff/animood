@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Cloud, Download, Heart, Moon, RefreshCw, Share2, Sparkles, Star } from 'lucide-react';
 import { MOOD_BY_ID, rankByMood } from '../lib/moods.js';
 import { getBasicsForMalIds, getGenresForMalIds, getRelationsForMalIds, getShowsByTitles, getTopAnime, recommendForMoods } from '../lib/api.js';
@@ -8,7 +8,7 @@ import { seenIds } from '../lib/mal.js';
 import { useCloud } from '../lib/sync.js';
 import { CURATED, PINNED } from '../lib/curated.js';
 import { seriesKey } from '../lib/taste.js';
-import { MIN_PICKS, auraFor, canvasBlob, drawCard, firstEntries, firstOfFranchise, isBlocked, isTaken, scorePicks } from '../lib/quiz.js';
+import { MIN_PICKS, auraFor, canvasBlob, decodeResult, drawCard, encodeResult, matchLine, matchPct, firstEntries, firstOfFranchise, isBlocked, isTaken, scorePicks } from '../lib/quiz.js';
 import { Cover, ErrorBubble } from '../components/ui.jsx';
 
 const PAGE_SHOWS = 15; // 5 rows of 3 on a phone, 3 rows of 5 on a desktop
@@ -187,7 +187,7 @@ function Wave({ text }) {
   );
 }
 
-function Intro({ onStart }) {
+function Intro({ onStart, friend }) {
   const [leaving, setLeaving] = useState(false);
   const go = () => {
     setLeaving(true);
@@ -213,6 +213,11 @@ function Intro({ onStart }) {
         <br />
         <span className="qz-grad"><Wave text="anime mood" /></span>
       </h1>
+      {friend && (
+        <p className="qz-friend" role="note">
+          A friend got <strong>{auraFor(friend[0].id, friend[1]?.id).name}</strong>. Take the quiz to see how well you match.
+        </p>
+      )}
       <p className="qz-lead">Tap the shows that make your heart go doki-doki, and we'll tell you which little cloud of feelings is secretly you.</p>
       <button type="button" className="qz-go" onClick={go}>
         <Sparkles size={20} aria-hidden="true" /> Begin the quiz
@@ -236,7 +241,7 @@ function Reading({ text = 'Finding your mood' }) {
   );
 }
 
-function Result({ picks, pool, outcome, onRetake }) {
+function Result({ picks, pool, outcome, onRetake, friend }) {
   const [img, setImg] = useState('');
   const [note, setNote] = useState('');
   const [waited, setWaited] = useState(false);
@@ -273,15 +278,18 @@ function Result({ picks, pool, outcome, onRetake }) {
     drawCard(canvasRef.current, { top, second, meters, suggestions: three }).then(() => setImg(canvasRef.current.toDataURL('image/png')));
   }, [suggestions, top, second, meters]);
 
-  const shareUrl = `${window.location.origin}${window.location.pathname}#/quiz`;
-  const tweet = `https://twitter.com/intent/tweet?text=${encodeURIComponent(`My anime mood is ${aura.name}. What's yours?`)}&url=${encodeURIComponent(shareUrl)}`;
+  // Every share link is also a challenge: it carries this result so the friend sees how well they match.
+  const shareUrl = `${window.location.origin}${window.location.pathname}#/quiz?with=${encodeResult(meters)}`;
+  const match = friend ? matchPct(meters, friend) : null;
+  const friendAura = friend ? auraFor(friend[0].id, friend[1]?.id) : null;
+  const tweet = `https://twitter.com/intent/tweet?text=${encodeURIComponent(`My anime mood is ${aura.name}. Think you can match it?`)}&url=${encodeURIComponent(shareUrl)}`;
 
   async function share() {
     const blob = await canvasBlob(canvasRef.current);
     const file = new File([blob], `my-anime-mood-${top}.png`, { type: 'image/png' });
     try {
       if (navigator.canShare?.({ files: [file] })) {
-        await navigator.share({ files: [file], title: `My anime mood is ${aura.name}`, text: `My anime mood is ${aura.name}. What's yours?`, url: shareUrl });
+        await navigator.share({ files: [file], title: `My anime mood is ${aura.name}`, text: `My anime mood is ${aura.name}. Think you can match it?`, url: shareUrl });
         return;
       }
     } catch (err) {
@@ -329,6 +337,15 @@ function Result({ picks, pool, outcome, onRetake }) {
           </div>
 
           <div className="qz-panel">
+            {friend && (
+              <div className="qz-match" role="group" aria-label="Match with your friend">
+                <strong className="display">{match}% match</strong>
+                <span>
+                  You are {aura.name}. Your friend is {friendAura.name}.
+                </span>
+                <em>{matchLine(match)}</em>
+              </div>
+            )}
             <p className="qz-blurb">{aura.blurb}</p>
             <ul className="qz-meters" aria-label="Your mood mix">
               {meters.map((m) => (
@@ -370,6 +387,8 @@ function Result({ picks, pool, outcome, onRetake }) {
 }
 
 export default function Quiz() {
+  const [params] = useSearchParams();
+  const friend = useMemo(() => decodeResult(params.get('with')), [params]);
   const [stage, setStage] = useState('intro');
   const [pool, setPool] = useState({ status: 'loading', pages: [], extra: [], done: false });
   const [step, setStep] = useState(0);
@@ -409,8 +428,8 @@ export default function Quiz() {
     setReload((n) => n + 1);
   };
 
-  if (stage === 'intro') return <Intro onStart={() => setStage('pick')} />;
-  if (outcome) return <Result picks={picks} pool={everything} outcome={outcome} onRetake={retake} />;
+  if (stage === 'intro') return <Intro onStart={() => setStage('pick')} friend={friend} />;
+  if (outcome) return <Result picks={picks} pool={everything} outcome={outcome} onRetake={retake} friend={friend} />;
 
   const last = step === pool.pages.length - 1;
   return (
