@@ -103,7 +103,7 @@ For local dev put the same two values in `.env.local`.
 
 ## Roadmap
 
-- Custom themes saved in user profile
+- Update Supabase to handle forgotten passwords.
 
 ## Credits
 
