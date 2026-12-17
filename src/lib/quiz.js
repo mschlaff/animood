@@ -11,9 +11,29 @@ const NOUN = {
   hopeful: 'Sunrise Chaser', intense: 'Storm Heart', cozy: 'Blanket Cloud', dreamy: 'Star Drifter',
 };
 const ADJ = {
-  calm: 'Hushed', energetic: 'Zippy', nostalgic: 'Moonlit', melancholy: 'Bittersweet',
-  hopeful: 'Golden', intense: 'Midnight', cozy: 'Marshmallow', dreamy: 'Pastel',
+  calm: 'Hushed', energetic: 'Sparkling', nostalgic: 'Sepia', melancholy: 'Bittersweet',
+  hopeful: 'Sunlit', intense: 'Midnight', cozy: 'Marshmallow', dreamy: 'Stardust',
 };
+// What each mood is called on the result (instead of plain "Calm" or "Energetic").
+export const ALIAS = {
+  calm: 'Still Water', energetic: 'Spark', nostalgic: 'Afterglow', melancholy: 'Rainy Hours',
+  hopeful: 'First Light', intense: 'Heartbeat', cozy: 'Blanket Weather', dreamy: 'Starlit Haze',
+};
+// One evocative name for every pair of moods (order doesn't matter).
+const COMBO = {
+  'calm+energetic': 'Gentle Thunder', 'calm+hopeful': 'Sunrise Over Still Water', 'calm+intense': 'The Eye of the Storm',
+  'calm+melancholy': 'Fog and Quiet Piano', 'calm+nostalgic': 'Lantern-Lit Evenings', 'calm+cozy': 'Slow Sunday Energy', 'calm+dreamy': 'Moonlit Lake Daydream',
+  'cozy+dreamy': 'Pillow Fort in the Clouds', 'cozy+energetic': 'Snack-Fueled Hype', 'cozy+hopeful': 'Warm Light in the Window',
+  'cozy+intense': 'Thriller Under a Blanket', 'cozy+melancholy': 'Tea and a Good Cry', 'cozy+nostalgic': 'Childhood Winter Evenings',
+  'dreamy+energetic': 'Glitter Chaos', 'dreamy+hopeful': 'Wishing on Daylight Stars', 'dreamy+intense': 'Beautiful Nightmare',
+  'dreamy+melancholy': 'Moonlight and Static', 'dreamy+nostalgic': 'Half-Remembered Summer',
+  'energetic+hopeful': 'Main Character Sunrise', 'energetic+intense': 'Adrenaline Heart', 'energetic+melancholy': 'Dancing Through the Rain',
+  'energetic+nostalgic': 'Last Summer Festival', 'hopeful+intense': 'Fighting Toward Daybreak', 'hopeful+melancholy': 'Bittersweet Silver Lining',
+  'hopeful+nostalgic': 'Postcards From Who You Were', 'intense+melancholy': 'Beautiful Tragedy', 'intense+nostalgic': 'Scars and Old Songs',
+  'melancholy+nostalgic': 'Rain on an Old Photograph',
+};
+export const comboName = (a, b) => COMBO[[a, b].sort().join('+')];
+
 const CORE = {
   calm: 'You like it slow and soft. Quiet scenes, gentle music, nothing rushing you.',
   energetic: 'You want momentum: big moves, big laughs, and a team worth cheering for.',
@@ -45,7 +65,7 @@ export function auraFor(top, second) {
     adj,
     noun: NOUN[top],
     name: `${adj} ${NOUN[top]}`,
-    combo: second ? `${MOOD_BY_ID[top].label} + ${MOOD_BY_ID[second].label}` : MOOD_BY_ID[top].label,
+    combo: second ? comboName(top, second) : ALIAS[top],
     blurb: second ? `${CORE[top]} Plus a secret soft spot for ${TWIST[second]}.` : CORE[top],
     weather: WEATHER[top],
     snack: SNACK[top],
@@ -63,7 +83,7 @@ export function scorePicks(picks) {
   return {
     top,
     second: first.score > 0 && next.score > 0 ? next.id : null,
-    meters: ranked.slice(0, 3).map((r) => ({ id: r.id, label: MOOD_BY_ID[r.id].label, pct: first.score > 0 ? Math.max(8, Math.round((99 * Math.max(r.score, 0)) / max)) : 8 })),
+    meters: ranked.slice(0, 3).map((r) => ({ id: r.id, label: ALIAS[r.id], pct: first.score > 0 ? Math.max(8, Math.round((99 * Math.max(r.score, 0)) / max)) : 8 })),
   };
 }
 
@@ -198,10 +218,10 @@ export async function drawCard(canvas, { top, second, meters, suggestions }) {
     const y = 850 + i * 76;
     ctx.textAlign = 'left';
     ctx.fillStyle = NAVY;
-    ctx.font = `800 36px ${display}`;
-    ctx.fillText(m.label, 110, y + 40);
-    pill(ctx, 380, y + 6, 470, 42, '#fff', NAVY);
-    pill(ctx, 380, y + 6, Math.max(60, (470 * m.pct) / 100), 42, MOOD_BY_ID[m.id].color, NAVY);
+    ctx.font = `800 31px ${display}`;
+    ctx.fillText(m.label, 90, y + 40);
+    pill(ctx, 430, y + 6, 430, 42, '#fff', NAVY);
+    pill(ctx, 430, y + 6, Math.max(60, (430 * m.pct) / 100), 42, MOOD_BY_ID[m.id].color, NAVY);
     ctx.fillStyle = NAVY;
     ctx.textAlign = 'right';
     ctx.fillText(`${m.pct}%`, 975, y + 40);

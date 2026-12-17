@@ -40,3 +40,11 @@ assert.deepEqual(firstOfFranchise([sh(1, 'A', 2010), sh(2, 'Totally Different Na
 assert.equal(firstOfFranchise([sh(1, 'A', 2010)], new Map()).length, 1, 'no data: keep everything');
 assert.equal(isTaken(['interstella5555'], { title: 'Interstella 5555' }), true, 'spacing differences');
 console.log('franchise ok');
+
+import { comboName, ALIAS } from '../../src/lib/quiz.js';
+const combos = new Set();
+MOODS.forEach((a) => MOODS.forEach((b) => { if (a.id !== b.id) { const n = comboName(a.id, b.id); assert.ok(n, `${a.id}+${b.id}`); assert.equal(n, comboName(b.id, a.id)); combos.add(n); } }));
+assert.equal(combos.size, 28, 'every pair of moods has its own combo name');
+assert.equal(auraFor('cozy', 'melancholy').combo, 'Tea and a Good Cry');
+assert.equal(auraFor('calm', null).combo, ALIAS.calm);
+console.log('combos ok');

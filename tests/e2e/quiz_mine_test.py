@@ -18,6 +18,15 @@ def anilist(route):
     if route.request.method == "OPTIONS":
         route.fulfill(status=204, headers={"access-control-allow-origin": "*", "access-control-allow-headers": "content-type,accept", "access-control-allow-methods": "POST"}); return
     body = json.loads(route.request.post_data); ids = body["variables"].get("ids", [])
+    if "search:" in body["query"]:  # hand-picked title lookups: answer every one with a show of that name, except "Nonexistent" ones
+        data = {}
+        for k, t in body["variables"].items():
+            j = k[1:]
+            if "Nonexistent" in t: data["m" + j] = {"media": []}; continue
+            wrong = "Mismatch" in t
+            data["m" + j] = {"media": [{"id": 90000 + abs(hash(t)) % 900000, "idMal": 90000 + abs(hash(t)) % 900000, "title": {"english": "Totally Other Show" if wrong else t}, "synonyms": [], "coverImage": {"large": "https://cdn.myanimelist.net/c.webp"},
+                "genres": ["Drama"], "tags": [], "format": "TV", "seasonYear": 2015, "averageScore": 82, "description": "x"}]}
+        route.fulfill(status=200, content_type="application/json", headers={"access-control-allow-origin": "*"}, body=json.dumps({"data": data})); return
     if "relations" in body["query"]:  # even ids have a prequel, so they must not be offered
         media = [{"idMal": i, "relations": {"edges": [{"relationType": "PREQUEL", "node": {"idMal": i + 1000}}] if i % 2 == 0 else []}} for i in ids]
         route.fulfill(status=200, content_type="application/json", headers={"access-control-allow-origin": "*"}, body=json.dumps({"data": {"Page": {"media": media}}})); return
@@ -43,6 +52,7 @@ with sync_playwright() as p:
         if step < total - 1:
             pg.get_by_role("button", name="Next").click(); pg.wait_for_function("t=>document.querySelector('.quiz-step').textContent.startsWith('Page %d')" % (step + 2))
     check(total == 10, "ten full pages (%d)" % total)
+    check(all(t in shown for t in ["Tekkonkinkreet", "Btooom!", "Akudama Drive", "91 Days"]), "your named shows are always in the quiz")
     check(not any(mine_name(i) in shown for i in range(2, 51, 2)), "shows that have a prequel are never offered")
     check(any(mine_name(i) in shown for i in range(1, 51, 2)), "first seasons from your list still are")
     check(not errs, "no errors %s" % errs); b.close()

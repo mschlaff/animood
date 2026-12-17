@@ -387,6 +387,9 @@ query ($ids: [Int], $page: Int) {
   }
 }`;
 
+const FIND_FIELDS = `id idMal title { romaji english native } synonyms coverImage { extraLarge large } averageScore popularity episodes seasonYear
+  status format description(asHtml: false) genres tags { name rank isMediaSpoiler } siteUrl`;
+
 const RELATIONS_QUERY = `
 query ($ids: [Int], $page: Int) {
   Page(page: $page, perPage: 50) {
@@ -547,6 +550,30 @@ function anilist() {
       }
       return out;
     },
+    /** Look shows up by title, many per request. Only results whose title really matches are kept (a wrong hit is dropped). */
+    async findByTitles(titles, signal) {
+      const squash = (t) => String(t ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+      const chunks = [];
+      for (let i = 0; i < titles.length; i += 12) chunks.push(titles.slice(i, i + 12));
+      const runs = await Promise.allSettled(
+        chunks.map(async (chunk) => {
+          const vars = Object.fromEntries(chunk.map((t, j) => [`s${j}`, t]));
+          const query = `query (${chunk.map((_, j) => `$s${j}: String`).join(', ')}) { ${chunk
+            .map((_, j) => `m${j}: Page(perPage: 1) { media(search: $s${j}, type: ANIME, isAdult: false, sort: SEARCH_MATCH) { ${FIND_FIELDS} } }`)
+            .join(' ')} }`;
+          const data = await gql(query, vars, { signal, ttl: 24 * 60 * 60 * 1000 });
+          return chunk.flatMap((t, j) => {
+            const m = data?.[`m${j}`]?.media?.[0];
+            if (!m) return [];
+            const want = squash(t);
+            const names = [m.title?.english, m.title?.romaji, m.title?.native, ...(m.synonyms ?? [])].map(squash).filter((n) => n.length >= 3);
+            return names.some((n) => n.includes(want) || want.includes(n)) ? [normalizeAniList(m)] : [];
+          });
+        }),
+      );
+      if (signal?.aborted) throw abortError();
+      return runs.flatMap((r) => (r.status === 'fulfilled' ? r.value : []));
+    },
     async genresByMalIds(ids, signal) {
       const out = new Map();
       for (let i = 0; i < ids.length; i += 50) {
@@ -656,6 +683,17 @@ export async function getStreamingLinks(id, signal) {
 /** Title / cover / episodes for MAL ids (used to fill the watchlist from an imported list). Throws if AniList is unreachable. */
 export function getBasicsForMalIds(ids, signal, onProgress) {
   return ANILIST.basicsByMalIds(ids, signal, onProgress);
+}
+
+/** Hand-picked titles looked up on AniList. [] if AniList is unreachable. */
+export async function getShowsByTitles(titles, signal) {
+  try {
+    return await ANILIST.findByTitles(titles, signal);
+  } catch (err) {
+    if (err.name === 'AbortError' || signal?.aborted) throw err;
+    console.warn(`[animood] title lookup failed: ${err.message}`);
+    return [];
+  }
 }
 
 /** Prequel / sequel links between shows (AniList). Empty map if AniList is unreachable, so callers fall back to title checks. */

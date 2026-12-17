@@ -2,8 +2,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Cloud, Download, Heart, Moon, RefreshCw, Share2, Sparkles, Star } from 'lucide-react';
 import { MOOD_BY_ID, rankByMood } from '../lib/moods.js';
-import { getBasicsForMalIds, getGenresForMalIds, getRelationsForMalIds, getTopAnime, recommendForMoods } from '../lib/api.js';
-import { useMal } from '../lib/storage.js';
+import { getBasicsForMalIds, getGenresForMalIds, getRelationsForMalIds, getShowsByTitles, getTopAnime, recommendForMoods } from '../lib/api.js';
+import { useMal, useWatchlist } from '../lib/storage.js';
+import { seenIds } from '../lib/mal.js';
+import { useCloud } from '../lib/sync.js';
+import { CURATED, PINNED } from '../lib/curated.js';
 import { seriesKey } from '../lib/taste.js';
 import { MIN_PICKS, auraFor, canvasBlob, drawCard, firstEntries, firstOfFranchise, isBlocked, isTaken, scorePicks } from '../lib/quiz.js';
 import { Cover, ErrorBubble } from '../components/ui.jsx';
@@ -19,11 +22,8 @@ function shuffle(list) {
   return a;
 }
 
-// Each page leans toward a different feeling. The pages are not named, so people just pick what they know.
-// Where the shows come from: the all-time famous ones, every mood on its own, a few blends, and some lesser-known picks.
-// [moods, tier, page]; no moods means the plain top list.
+// Fallback only: generic mood lists, used when the hand-picked titles can't be looked up. [moods, tier, page].
 const SOURCES = [
-  [[], 'popular', 1], [[], 'popular', 2], [[], 'popular', 3],
   [['energetic'], 'popular', 1], [['cozy'], 'popular', 1], [['melancholy'], 'popular', 1], [['intense'], 'popular', 1],
   [['dreamy'], 'popular', 1], [['hopeful'], 'popular', 1], [['nostalgic'], 'popular', 1], [['calm'], 'popular', 1],
   [['energetic', 'intense'], 'popular', 1], [['cozy', 'dreamy'], 'popular', 1], [['melancholy', 'hopeful'], 'popular', 1],
@@ -52,42 +52,55 @@ async function loadMine(entries, signal) {
   }
 }
 
+const take = (list, n) => list.splice(0, n);
+
 async function loadPages(signal, entries) {
-  const [runs, mine] = await Promise.all([
-    Promise.allSettled(SOURCES.map(([ids, tier, page]) => (ids.length ? recommendForMoods(ids, page, signal, tier, 20) : getTopAnime(page, signal, tier, 24)))),
+  const [pinnedRaw, curatedRaw, topRuns, mine] = await Promise.all([
+    getShowsByTitles(PINNED, signal),
+    getShowsByTitles(CURATED, signal),
+    Promise.allSettled([1, 2, 3].map((page) => getTopAnime(page, signal, 'popular', 24))),
     loadMine(entries, signal),
   ]);
-  if (runs.every((r) => r.status === 'rejected') && !mine.length) throw runs[0].reason;
   const taken = mine.map((a) => seriesKey(a.title));
-  const lists = runs.filter((r) => r.status === 'fulfilled').map((r) => firstEntries(r.value));
-  const others = [];
-  for (let i = 0; lists.some((l) => i < l.length); i++) {
-    // one show from each source in turn, so every page mixes different feelings
-    lists.forEach((l) => {
-      const a = l[i];
-      if (!a || isTaken(taken, a)) return;
+  const fresh = (list) =>
+    firstEntries(list).filter((a) => {
+      if (isTaken(taken, a)) return false;
       taken.push(seriesKey(a.title));
-      others.push(a);
+      return true;
     });
+  const pinned = fresh(pinnedRaw);
+  const curated = shuffle(fresh(curatedRaw));
+  const tops = fresh(topRuns.filter((r) => r.status === 'fulfilled').flatMap((r) => r.value));
+  const room = MAX_PAGES * PAGE_SHOWS;
+  const picks = shuffle([...pinned, ...curated.slice(0, Math.max(0, room - pinned.length))]);
+  const others = [];
+  const c = [...picks];
+  const t = [...tops];
+  while (c.length || t.length) others.push(...take(c, 3), ...take(t, 1)); // three hand-picked for every popular one
+  if (others.length + mine.length < room) {
+    // Hand-picked lookup came up short (AniList trouble?): fill with the generic mood lists.
+    const runs = await Promise.allSettled(SOURCES.map(([ids, tier, page]) => recommendForMoods(ids, page, signal, tier, 20)));
+    runs.filter((r) => r.status === 'fulfilled').forEach((r) => others.push(...fresh(r.value)));
   }
-  // Every third show is one you know (when your list is imported); the rest keep the source order.
+  if (!others.length && !mine.length) throw new Error('empty');
+  // Every third show is one you know (when your list is imported).
   let flat = [];
   const m = [...mine];
   const o = [...others];
   while (m.length || o.length) {
     if (m.length) flat.push(m.shift());
-    flat.push(...o.splice(0, 2));
+    flat.push(...take(o, 2));
   }
   // Titles can't tell every sequel apart, so check AniList's prequel links for the shows we might use.
   flat = flat.filter((a, i) => flat.findIndex((b) => b.id === a.id) === i); // same show twice under one id
-  const head = flat.slice(0, MAX_PAGES * PAGE_SHOWS + 60);
+  const head = flat.slice(0, room + 60);
   const rel = await getRelationsForMalIds(head.map((a) => a.id).filter((id) => Number.isInteger(id)), signal);
   flat = [...firstOfFranchise(head, rel), ...flat.slice(head.length)];
   const pages = [];
   for (let i = 0; i + PAGE_SHOWS <= flat.length && pages.length < MAX_PAGES; i += PAGE_SHOWS) pages.push(flat.slice(i, i + PAGE_SHOWS)); // full pages only
   if (!pages.length && flat.length) pages.push(flat); // too few shows to fill a page
   if (!pages.length) throw new Error('empty');
-  return pages.map(shuffle);
+  return { pages: pages.map(shuffle), extra: flat.slice(pages.length * PAGE_SHOWS) };
 }
 
 // [left %, top %, size px, delay s, color]
@@ -160,36 +173,36 @@ function Reading({ text = 'Finding your mood' }) {
   );
 }
 
-function Result({ picks, outcome, onRetake }) {
-  const [suggestions, setSuggestions] = useState(null);
+function Result({ picks, pool, outcome, onRetake }) {
   const [img, setImg] = useState('');
   const [note, setNote] = useState('');
   const [waited, setWaited] = useState(false);
   const canvasRef = useRef(null);
   const { top, second, meters } = outcome;
   const aura = auraFor(top, second);
+  const cloud = useCloud();
+  const { items: watchlist } = useWatchlist();
+  const { data: mal } = useMal();
+  const signedIn = Boolean(cloud.user);
 
   useEffect(() => {
     const t = setTimeout(() => setWaited(true), 1900); // a beat of suspense
     return () => clearTimeout(t);
   }, []);
 
-  useEffect(() => {
-    const ctl = new AbortController();
-    const have = picks.map((p) => seriesKey(p.title));
-    recommendForMoods(second ? [top, second] : [top], 1, ctl.signal, 'popular', 24)
-      .then((r) => {
-        const ranked = rankByMood(
-          r.filter((a) => !isBlocked(a) && !isTaken(have, a)),
-          [top],
-        );
-        const out = [];
-        ranked.forEach((a) => !isTaken(out.map((o) => seriesKey(o.title)), a) && out.push(a)); // no two suggestions from one series
-        setSuggestions(out.slice(0, 4));
-      })
-      .catch(() => !ctl.signal.aborted && setSuggestions([]));
-    return () => ctl.abort();
-  }, [picks, top, second]);
+  // Suggestions come from the same hand-picked pool as the quiz (so they are shows people know), minus what you picked,
+  // and, when you are signed in, minus everything on your watchlist or already watched on MyAnimeList.
+  const suggestions = useMemo(() => {
+    const skipIds = new Set(signedIn ? [...Object.keys(watchlist ?? {}), ...seenIds(mal?.entries)] : []);
+    const skipKeys = [...picks, ...(signedIn ? Object.values(watchlist ?? {}) : [])].map((p) => seriesKey(p.title));
+    const out = [];
+    rankByMood(
+      pool.filter((a) => !isBlocked(a) && !skipIds.has(String(a.id)) && !isTaken(skipKeys, a)),
+      second ? [top, second] : [top],
+    ).forEach((a) => !isTaken(out.map((o) => seriesKey(o.title)), a) && out.push(a)); // no two suggestions from one series
+    return out.slice(0, 4);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pool, picks, top, second, signedIn]);
 
   useEffect(() => {
     if (!suggestions || !canvasRef.current) return;
@@ -267,8 +280,8 @@ function Result({ picks, outcome, onRetake }) {
           </div>
 
           <h2 className="display qz-h">Try these next</h2>
-          {suggestions?.length === 0 && <p className="subtitle">I couldn't reach the anime database for suggestions, but your card is ready.</p>}
-          {suggestions?.length > 0 && (
+          {suggestions.length === 0 && <p className="subtitle">Nothing new to suggest right now, but your card is ready.</p>}
+          {suggestions.length > 0 && (
             <ul className="quiz-suggest">
               {suggestions.map((s) => (
                 <li key={s.id}>
@@ -289,7 +302,7 @@ function Result({ picks, outcome, onRetake }) {
 
 export default function Quiz() {
   const [stage, setStage] = useState('intro');
-  const [pool, setPool] = useState({ status: 'loading', pages: [] });
+  const [pool, setPool] = useState({ status: 'loading', pages: [], extra: [] });
   const [step, setStep] = useState(0);
   const [picked, setPicked] = useState(() => new Set());
   const [outcome, setOutcome] = useState(null);
@@ -299,14 +312,15 @@ export default function Quiz() {
 
   useEffect(() => {
     const ctl = new AbortController();
-    setPool({ status: 'loading', pages: [] });
+    setPool({ status: 'loading', pages: [], extra: [] });
     loadPages(ctl.signal, entries.current)
-      .then((pages) => setPool({ status: 'ready', pages }))
-      .catch((err) => !ctl.signal.aborted && setPool({ status: 'error', pages: [], message: err.message }));
+      .then(({ pages, extra }) => setPool({ status: 'ready', pages, extra }))
+      .catch((err) => !ctl.signal.aborted && setPool({ status: 'error', pages: [], extra: [], message: err.message }));
     return () => ctl.abort();
   }, [reload]); // starts on the intro screen, so the shows are ready by the time someone taps Begin
 
   const all = useMemo(() => pool.pages.flat(), [pool.pages]);
+  const everything = useMemo(() => [...all, ...pool.extra], [all, pool.extra]);
   const picks = useMemo(() => all.filter((a) => picked.has(a.id)), [all, picked]);
   const toggle = (id) =>
     setPicked((s) => {
@@ -327,7 +341,7 @@ export default function Quiz() {
   };
 
   if (stage === 'intro') return <Intro onStart={() => setStage('pick')} />;
-  if (outcome) return <Result picks={picks} outcome={outcome} onRetake={retake} />;
+  if (outcome) return <Result picks={picks} pool={everything} outcome={outcome} onRetake={retake} />;
 
   const last = step === pool.pages.length - 1;
   return (

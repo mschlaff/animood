@@ -14,8 +14,9 @@ def tenrai(route):
     else:
         g = int(url.split("genres=")[1].split("&")[0].replace("%2C", ",").split(",")[0]) if "genres=" in url else 0
         base = 100 * (g + 1)
+        h = hash(url) % 100000
         data = [item(base + i, "Show %d-%d" % (hash(url) % 100000, i), 2010 + i) for i in range(24)]
-        data += [item(base + 50, "Show %d-0 Season 2" % g, 2015), item(base + 51, "Show %d-0 the Movie" % g, 2012, "Movie"), item(base + 52, "Show %d-1 2nd Season" % g, 2020), item(base + 53, "Show %d-1 Final Season" % g, 2022)]
+        data += [item(base + 50, "Show %d-0 Season 2" % h, 2015), item(base + 51, "Show %d-0 the Movie" % h, 2012, "Movie"), item(base + 52, "Show %d-1 2nd Season" % h, 2020), item(base + 53, "Show %d-1 Final Season" % h, 2022)]
         body = {"data": data, "pagination": {"has_next_page": False}}
     route.fulfill(status=200, content_type="application/json", headers=H, body=json.dumps(body))
 
@@ -42,7 +43,7 @@ with sync_playwright() as p:
             if step < 3: pg.locator(".quiz-tile").first.click()
             pg.get_by_role("button", name="Next").click()
             pg.wait_for_function("t=>document.querySelector('.quiz-step').textContent.startsWith('Page %d')" % (step + 2))
-    check(not any(("Season" in n or "Movie" in n or "Final" in n) for n in seen), "no later seasons or sequel movies offered")
+    check(not any(("Season" in n or "Movie" in n or "Final" in n) for n in seen), "no later seasons or sequel movies offered " + str([n for n in seen if "Season" in n or "Movie" in n or "Final" in n][:5]))
     check(len(seen) == len(set(seen)), "no show repeats across pages")
     pg.set_viewport_size({"width": 1100, "height": 900}); pg.wait_for_timeout(300)
     check(pg.evaluate("getComputedStyle(document.querySelector('.quiz-grid')).gridTemplateColumns.split(' ').length") == 5, "desktop grid has 5 columns")
