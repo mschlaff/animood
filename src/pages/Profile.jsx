@@ -8,6 +8,7 @@ import { useFeedback, useMoodLog, useProfile, useWatchlist } from '../lib/storag
 import { changePassword, cloudEnabled, deleteAccount, signOut, syncNow, useCloud } from '../lib/sync.js';
 import { SYNC_KEYS } from '../lib/sync.js';
 import { readKey } from '../lib/storage.js';
+import { DEFAULT_THEME, THEMES, themeDots } from '../lib/theme.js';
 
 const SYNC_TEXT = { idle: 'Ready', syncing: 'Saving…', saved: 'Saved to your account', error: 'Not saved' };
 
@@ -153,6 +154,21 @@ export default function Profile() {
             ))}
           </div>
         </div>
+      </Section>
+
+      <Section title="Theme">
+        <div className="theme-grid" role="radiogroup" aria-label="Colour theme">
+          {THEMES.map((t) => {
+            const on = (profile.theme ?? DEFAULT_THEME) === t.id;
+            return (
+              <button key={t.id} type="button" role="radio" aria-checked={on} className={`theme-opt ${on ? 'on' : ''}`} onClick={() => update({ theme: t.id })}>
+                <span className="theme-dots" aria-hidden="true">{themeDots(t.id).map((c) => <i key={c} style={{ background: c }} />)}</span>
+                {t.label}
+              </button>
+            );
+          })}
+        </div>
+        {signedIn && <p className="meta">Saved to your account.</p>}
       </Section>
 
       <Section title="Account">

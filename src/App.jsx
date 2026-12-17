@@ -9,6 +9,8 @@ import Watchlist from './pages/Watchlist.jsx';
 import Timeline from './pages/Timeline.jsx';
 import Profile from './pages/Profile.jsx';
 import Quiz from './pages/Quiz.jsx';
+import { applyTheme } from './lib/theme.js';
+import { useProfile } from './lib/storage.js';
 
 const NAV = [
   { to: '/', label: 'Home', Icon: HomeIcon, end: true },
@@ -42,6 +44,8 @@ function NavItems() {
 }
 
 export default function App() {
+  const { profile } = useProfile();
+  useEffect(() => applyTheme(profile.theme), [profile.theme]);
   return (
     <div className="app">
       <div className="sky" aria-hidden="true">
