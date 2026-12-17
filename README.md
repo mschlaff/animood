@@ -1,3 +1,5 @@
+<img src="src/assets/mascot.webp" alt="animood mascot" align="right" width="170">
+
 # animood
 
 **Discover anime by how you feel, not just by genre.**
@@ -21,6 +23,8 @@ Anime data comes from [MyAnimeList](https://myanimelist.net) through [Tenrai](ht
 - **Anime details**: cover art, score, studio, synopsis, genres, and a "Feels like" row showing which moods the show suggests.
 - **Watchlist / journal**: Watching, Completed and Plan to watch lists with episode progress, a "felt" mood, and a journal note per show.
 - **Mood timeline**: a weekly strip plus a vertical timeline of check-ins and feelings logged against shows.
+- **Genre filter and hidden genres**: filter the picks by a genre, or mark genres you never want to see (saved in your profile, with a reset there). Opening a show and coming back puts you on the same mood, page and list you left.
+- **Themes**: Sora, Yoru, Mikan, Sakura, Midori, Ube and Cafe, chosen on your profile.
 - **No account needed**: your watchlist and timeline are stored in your browser (`localStorage`).
 
 - **Profile.** Tap your avatar in the top bar for a menu with Profile and Sign out. The Profile page lets you set a display name and avatar colour, change your password, connect MyAnimeList, sync, sign out and download your data. It works without an account too.

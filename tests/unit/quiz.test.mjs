@@ -63,3 +63,13 @@ console.log('stages ok');
   const tops = new Set(Object.values(kinds).map((g) => scorePicks([mk(g), mk(g), mk(g)], pool).top));
   assert.ok(tops.size >= 5, `expected 5+ different moods, got ${[...tops]}`);
 }
+
+// Genre filter and "never show" list (MAL says Suspense where AniList says Thriller).
+{
+  const { applyGenres } = await import('../../src/lib/genres.js');
+  const list = [{ id: 1, genres: ['Comedy', 'Romance'] }, { id: 2, genres: ['Horror', 'Suspense'] }, { id: 3, genres: ['Action'] }];
+  assert.deepEqual(applyGenres(list, 'Romance').map((a) => a.id), [1]);
+  assert.deepEqual(applyGenres(list, null, ['Thriller']).map((a) => a.id), [1, 3]);
+  assert.deepEqual(applyGenres(list, 'Comedy', ['Romance']).map((a) => a.id), []);
+  assert.equal(applyGenres(list, null, []).length, 3);
+}

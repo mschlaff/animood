@@ -9,6 +9,8 @@ import { changePassword, cloudEnabled, deleteAccount, signOut, syncNow, useCloud
 import { SYNC_KEYS } from '../lib/sync.js';
 import { readKey } from '../lib/storage.js';
 import { DEFAULT_THEME, THEMES, themeDots } from '../lib/theme.js';
+import { GENRES } from '../lib/genres.js';
+import { GenreChips } from '../components/ui.jsx';
 
 const SYNC_TEXT = { idle: 'Ready', syncing: 'Saving…', saved: 'Saved to your account', error: 'Not saved' };
 
@@ -169,6 +171,21 @@ export default function Profile() {
           })}
         </div>
         {signedIn && <p className="meta">Saved to your account.</p>}
+      </Section>
+
+      <Section title="Genres you never want to see">
+        <GenreChips
+          genres={GENRES}
+          selected={profile.avoidGenres ?? []}
+          label="Genres to never show"
+          onToggle={(g) => update({ avoidGenres: (profile.avoidGenres ?? []).includes(g) ? profile.avoidGenres.filter((x) => x !== g) : [...(profile.avoidGenres ?? []), g] })}
+        />
+        <div className="row">
+          <button type="button" className="btn btn-soft btn-xs" disabled={!(profile.avoidGenres ?? []).length} onClick={() => update({ avoidGenres: [] })}>
+            Reset hidden genres
+          </button>
+          <span className="meta">{(profile.avoidGenres ?? []).length ? `Hiding ${profile.avoidGenres.length}` : 'Nothing hidden'}</span>
+        </div>
       </Section>
 
       <Section title="Account">

@@ -218,6 +218,19 @@ export function Mascot({ clouds = false, className = '' }) {
   return <img className={`mascot ${className}`} src={clouds ? mascotCloudsUrl : mascotUrl} alt="" aria-hidden="true" draggable="false" />;
 }
 
+/** Genre chips. `selected` is an array of names; onToggle(name) is called on tap. */
+export function GenreChips({ genres, selected, onToggle, label }) {
+  return (
+    <div className="genre-chips" role="group" aria-label={label}>
+      {genres.map((g) => (
+        <button key={g} type="button" className={`genre-chip ${selected.includes(g) ? 'on' : ''}`} aria-pressed={selected.includes(g)} onClick={() => onToggle(g)}>
+          {g}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function ErrorBubble({ message, onRetry }) {
   return (
     <div className="state">

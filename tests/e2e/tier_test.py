@@ -131,7 +131,7 @@ with sync_playwright() as p:
     pg.reload()
     pg.wait_for_selector("a.card-link", timeout=20000)
     check(pg.get_by_role("radio", name="Truly niche").get_attribute("aria-checked") == "true", "Tier choice remembered after reload")
-    check("Today's niche finds" in pg.inner_text(".section-title"), "Heading reflects tier with no mood")
+    check("niche finds" in pg.inner_text(".section-title"), "Heading reflects the tier (and keeps the mood you were on)")
     check(not errs, "No page errors %s" % errs)
     ctx.close()
 

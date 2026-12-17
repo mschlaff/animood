@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarPlus, Check, RefreshCw, Sparkles } from 'lucide-react';
 import { rankByMood, MOOD_BY_ID, matchMoodsFromText } from '../lib/moods.js';
 import { TIERS, getTopAnime, recommendForMoods } from '../lib/api.js';
-import { useFeedback, useMal, useMoodLog, useWatchlist } from '../lib/storage.js';
+import { useFeedback, useMal, useMoodLog, useProfile, useWatchlist } from '../lib/storage.js';
+import { GENRES, applyGenres } from '../lib/genres.js';
 import { seedsAsFeedback, seenIds } from '../lib/mal.js';
 import { Link } from 'react-router-dom';
 import { blockedSeries, isRejected, isTuned, personalize, ratingCount, tasteSummary } from '../lib/taste.js';
@@ -11,6 +12,7 @@ import {
   CloudBubble,
   CloudInput,
   ErrorBubble,
+  GenreChips,
   MoodChips,
   SkeletonCards,
   TierToggle,
@@ -33,11 +35,28 @@ function savedTier() {
   }
 }
 
+// What you were looking at survives opening a show and coming back (and a refresh of the tab): the mood, page and genre,
+// the exact list that was on screen, and how far down you had scrolled.
+const VIEW_KEY = 'animood:home-view';
+const viewCache = new Map();
+function savedView() {
+  try {
+    return JSON.parse(sessionStorage.getItem(VIEW_KEY) ?? '{}') ?? {};
+  } catch {
+    return {};
+  }
+}
+
 export default function Home() {
-  const [chipMood, setChipMood] = useState(null); // a mood id picked from the chips
-  const [typed, setTyped] = useState(null); // submitted free text
+  const [initial] = useState(savedView);
+  const [chipMood, setChipMood] = useState(initial.chipMood ?? null); // a mood id picked from the chips
+  const [typed, setTyped] = useState(initial.typed ?? null); // submitted free text
   const [draft, setDraft] = useState('');
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useState(initial.page ?? 1);
+  const [genre, setGenre] = useState(initial.genre ?? null); // show only this genre
+  const { profile, update: updateProfile } = useProfile();
+  const avoid = useMemo(() => profile.avoidGenres ?? [], [profile.avoidGenres]);
+  const [showAvoid, setShowAvoid] = useState(false);
   const [reload, setReload] = useState(0);
   const [saved, setSaved] = useState(false);
   const [result, setResult] = useState({ status: 'loading', items: [] });
@@ -84,8 +103,36 @@ export default function Home() {
   const typedUnreadable = Boolean(typed) && !chipMood && moodIds.length === 0;
   const hasSelection = Boolean(chipMood || typed);
 
+  const avoidKey = avoid.join(',');
+  useEffect(() => {
+    const view = { chipMood, typed, page, genre, scroll: 0 };
+    sessionStorage.setItem(VIEW_KEY, JSON.stringify(view));
+    return () => {
+      try {
+        sessionStorage.setItem(VIEW_KEY, JSON.stringify({ ...view, scroll: window.scrollY }));
+      } catch {
+        /* ignore */
+      }
+    };
+  }, [chipMood, typed, page, genre]);
+
+  const restoreScroll = useRef(initial.scroll ?? 0);
+  useEffect(() => {
+    if (result.status === 'done' && restoreScroll.current) {
+      const y = restoreScroll.current;
+      restoreScroll.current = 0;
+      requestAnimationFrame(() => window.scrollTo(0, y));
+    }
+  }, [result.status]);
+
   useEffect(() => {
     const controller = new AbortController();
+    const cacheKey = [selectionKey, page, tier, genre, avoidKey, filtering, mal?.importedAt, reload].join('|');
+    const cached = viewCache.get(cacheKey);
+    if (cached) {
+      setResult(cached);
+      return undefined;
+    }
     setResult({ status: 'loading', items: [] });
     setLastHidden(null);
     (async () => {
@@ -93,20 +140,32 @@ export default function Home() {
         const known = taughtRef.current;
         const ids = selectionKey ? selectionKey.split(',') : [];
         const size = filtering ? HIDE_POOL : isTuned(known) || ids.length ? TUNED_POOL : PAGE_SIZE;
-        const raw = ids.length
-          ? await recommendForMoods(ids, page, controller.signal, tier, size)
-          : await getTopAnime(page, controller.signal, tier, size);
+        // A genre is matched on the shows we get back, so look through a few pages' worth to have enough of it.
+        const wide = genre ? 3 : 1;
+        const batches = await Promise.all(
+          Array.from({ length: wide }, (_, i) => (page - 1) * wide + i + 1).map((p) =>
+            ids.length ? recommendForMoods(ids, p, controller.signal, tier, size).catch(() => []) : getTopAnime(p, controller.signal, tier, size).catch(() => []),
+          ),
+        );
+        const seen = new Set();
+        const pool = batches.flat().filter((a) => !seen.has(a.id) && seen.add(a.id));
+        if (!pool.length && batches.length) await (ids.length ? recommendForMoods(ids, page, controller.signal, tier, size) : getTopAnime(page, controller.signal, tier, size)); // all failed: surface the error
+        const raw = applyGenres(pool, genre, avoid);
         const unseen = filtering ? raw.filter((a) => !seenRef.current.has(String(a.id))) : raw;
         const hidden = raw.length - unseen.length;
         const items = personalize(rankByMood(unseen, ids), known, ids, PAGE_SIZE);
-        if (!controller.signal.aborted) setResult({ status: 'done', items, hidden });
+        if (!controller.signal.aborted) {
+          const done = { status: 'done', items, hidden };
+          viewCache.set(cacheKey, done);
+          setResult(done);
+        }
       } catch (err) {
         if (err.name === 'AbortError' || controller.signal.aborted) return;
         setResult({ status: 'error', items: [], message: err.message });
       }
     })();
     return () => controller.abort();
-  }, [selectionKey, page, reload, tier, filtering, mal?.importedAt]);
+  }, [selectionKey, page, reload, tier, filtering, mal?.importedAt, genre, avoidKey]);
 
   function pickChip(mood) {
     setChipMood(mood.id);
@@ -153,6 +212,17 @@ export default function Home() {
     } catch {
       /* ignore */
     }
+  }
+
+  function pickGenre(g) {
+    setGenre((cur) => (cur === g ? null : g));
+    setPage(1);
+  }
+
+  function toggleAvoid(g) {
+    updateProfile({ avoidGenres: avoid.includes(g) ? avoid.filter((x) => x !== g) : [...avoid, g] });
+    if (genre === g) setGenre(null);
+    setPage(1);
   }
 
   function shuffle() {
@@ -218,6 +288,19 @@ export default function Home() {
         </div>
 
         <TierToggle tiers={TIERS} value={tier} onChange={pickTier} disabled={result.status === 'loading'} />
+
+        <div className="genre-filter">
+          <GenreChips genres={GENRES} selected={genre ? [genre] : []} onToggle={pickGenre} label="Filter by genre" />
+          <button type="button" className="btn btn-ghost btn-xs" aria-expanded={showAvoid} onClick={() => setShowAvoid((v) => !v)}>
+            {avoid.length ? `Never show: ${avoid.length}` : 'Never show…'}
+          </button>
+          {showAvoid && (
+            <div className="avoid-panel">
+              <p className="meta">Tap the genres you never want to see. Saved to your profile, where you can reset it.</p>
+              <GenreChips genres={GENRES} selected={avoid} onToggle={toggleAvoid} label="Genres to never show" />
+            </div>
+          )}
+        </div>
 
         <div className="taste-row">
           {count === 0 && malCount === 0 && (
