@@ -40,8 +40,7 @@ with sync_playwright() as p:
 
     # --- genre filter ---
     pg.get_by_role("button", name="Horror", exact=True).first.click()
-    pg.wait_for_function("document.querySelectorAll('.skeleton').length === 0 && document.querySelectorAll('a.card-link').length > 0", timeout=30000)
-    pg.wait_for_timeout(300)
+    pg.wait_for_function("(() => { const c = Array.from(document.querySelectorAll('.card')).map(c => c.innerText); return c.length > 0 && c.every(t => t.includes('Horror')); })()", timeout=30000)
     got = pg.locator("a.card-link").count()
     tags = pg.locator(".card").all_inner_texts()
     check(got > 0 and all("Horror" in t for t in tags), "Genre filter keeps only Horror (%d cards)" % got)
@@ -50,8 +49,7 @@ with sync_playwright() as p:
     pg.get_by_role("button", name="Horror", exact=True).first.click()  # filter off
     pg.get_by_role("button", name="Never show…").click()
     pg.locator(".avoid-panel").get_by_role("button", name="Horror", exact=True).click()
-    pg.wait_for_function("document.querySelectorAll('.skeleton').length === 0 && document.querySelectorAll('a.card-link').length > 0", timeout=30000)
-    pg.wait_for_timeout(300)
+    pg.wait_for_function("(() => { const c = Array.from(document.querySelectorAll('.card')).map(c => c.innerText); return c.length > 0 && c.every(t => !t.includes('Horror')); })()", timeout=30000)
     check(all("Horror" not in t for t in pg.locator(".card").all_inner_texts()), "Never-show genre is gone from the list")
     stored = json.loads(pg.evaluate("localStorage.getItem('animood:profile')"))
     check(stored.get("avoidGenres") == ["Horror"], "Saved in the profile %s" % stored.get("avoidGenres"))
