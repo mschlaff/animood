@@ -2,10 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Cloud, Download, Heart, Moon, RefreshCw, Share2, Sparkles, Star } from 'lucide-react';
 import { MOOD_BY_ID, rankByMood } from '../lib/moods.js';
-import { getBasicsForMalIds, getGenresForMalIds, getTopAnime, recommendForMoods } from '../lib/api.js';
+import { getBasicsForMalIds, getGenresForMalIds, getRelationsForMalIds, getTopAnime, recommendForMoods } from '../lib/api.js';
 import { useMal } from '../lib/storage.js';
 import { seriesKey } from '../lib/taste.js';
-import { MIN_PICKS, auraFor, canvasBlob, drawCard, firstEntries, isBlocked, isTaken, scorePicks } from '../lib/quiz.js';
+import { MIN_PICKS, auraFor, canvasBlob, drawCard, firstEntries, firstOfFranchise, isBlocked, isTaken, scorePicks } from '../lib/quiz.js';
 import { Cover, ErrorBubble } from '../components/ui.jsx';
 
 const PAGE_SHOWS = 15; // 5 rows of 3 on a phone, 3 rows of 5 on a desktop
@@ -70,14 +70,19 @@ async function loadPages(signal, entries) {
       others.push(a);
     });
   }
-  // Every third show is one you know (when your list is imported); the rest keep the category order.
-  const flat = [];
+  // Every third show is one you know (when your list is imported); the rest keep the source order.
+  let flat = [];
   const m = [...mine];
   const o = [...others];
   while (m.length || o.length) {
     if (m.length) flat.push(m.shift());
     flat.push(...o.splice(0, 2));
   }
+  // Titles can't tell every sequel apart, so check AniList's prequel links for the shows we might use.
+  flat = flat.filter((a, i) => flat.findIndex((b) => b.id === a.id) === i); // same show twice under one id
+  const head = flat.slice(0, MAX_PAGES * PAGE_SHOWS + 60);
+  const rel = await getRelationsForMalIds(head.map((a) => a.id).filter((id) => Number.isInteger(id)), signal);
+  flat = [...firstOfFranchise(head, rel), ...flat.slice(head.length)];
   const pages = [];
   for (let i = 0; i + PAGE_SHOWS <= flat.length && pages.length < MAX_PAGES; i += PAGE_SHOWS) pages.push(flat.slice(i, i + PAGE_SHOWS)); // full pages only
   if (!pages.length && flat.length) pages.push(flat); // too few shows to fill a page

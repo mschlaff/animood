@@ -32,3 +32,11 @@ assert.equal(isBlocked({ title: 'Piece of Cake' }), false);
 const dupes = firstEntries([t('Gintama', 2006), t('Gintama.', 2015), t('Frieren', 2023), t('Frieren: Beyond Journey\'s End', 2023), t('Dragon Ball Z', 1989), t('Cowboy Bebop', 1998)]).map((a) => a.title);
 assert.deepEqual(dupes, ['Frieren', 'Cowboy Bebop']);
 console.log('blocklist ok');
+
+import { firstOfFranchise, isTaken } from '../../src/lib/quiz.js';
+const sh = (id, title, year) => ({ id, title, year });
+const rel = new Map([[2, [{ type: 'PREQUEL', id: 1 }]], [1, [{ type: 'SEQUEL', id: 2 }]], [3, [{ type: 'SIDE_STORY', id: 4 }]], [4, [{ type: 'PARENT', id: 3 }]], [5, [{ type: 'ALTERNATIVE', id: 6 }]], [6, [{ type: 'ALTERNATIVE', id: 5 }]]]);
+assert.deepEqual(firstOfFranchise([sh(1, 'A', 2010), sh(2, 'Totally Different Name', 2012), sh(3, 'B', 2000), sh(4, 'B extra', 2001), sh(5, 'C', 2003), sh(6, 'C again', 2004), sh(7, 'D', 2020)], rel).map((a) => a.id), [1, 3, 5, 7]);
+assert.equal(firstOfFranchise([sh(1, 'A', 2010)], new Map()).length, 1, 'no data: keep everything');
+assert.equal(isTaken(['interstella5555'], { title: 'Interstella 5555' }), true, 'spacing differences');
+console.log('franchise ok');

@@ -308,11 +308,37 @@ const SEQUEL = /\b(?:season|cour|part|series)\s*\d+\b|\b\d+(?:st|nd|rd|th)\s+(?:
 const BLOCKED = /dragon\s?ball|naruto|boruto|one\s?piece|bleach|gintama|\u9280\u9B42|\u30C9\u30E9\u30B4\u30F3\u30DC\u30FC\u30EB|\u30CA\u30EB\u30C8|\u30EF\u30F3\u30D4\u30FC\u30B9|\u30D6\u30EA\u30FC\u30C1/i;
 export const isBlocked = (a) => BLOCKED.test(`${a.title ?? ''} ${a.japaneseTitle ?? ''}`);
 
+// Series keys match when they are the same name, one starts with the other, or they differ only by spaces ("Interstella 5555" / "Interstella5555").
+const sameKey = (a, b) => sameSeries(a, b) || a.replace(/\s+/g, '') === b.replace(/\s+/g, '');
+
 /** True when `a` is the same series as something already in `taken` (a list of series keys). */
 export const isTaken = (taken, a) => {
   const k = seriesKey(a.title);
-  return taken.some((t) => sameSeries(t, k));
+  return taken.some((t) => sameKey(t, k));
 };
+
+const LINKED = new Set(['PREQUEL', 'SEQUEL', 'PARENT', 'SIDE_STORY', 'ALTERNATIVE', 'SUMMARY', 'FULL_STORY']);
+
+/**
+ * Use the real prequel / sequel links (relations: Map(malId -> [{type, id}])): drop anything that has a prequel or parent,
+ * and keep only the earliest of any shows linked to each other. Shows without data (no id match) are left as they are.
+ */
+export function firstOfFranchise(items, relations) {
+  if (!relations?.size) return items;
+  const byId = new Map(items.map((a) => [a.id, a]));
+  const edges = (a) => relations.get(a.id) ?? [];
+  const dropped = new Set();
+  items.forEach((a) => {
+    if (edges(a).some((e) => e.type === 'PREQUEL' || e.type === 'PARENT')) dropped.add(a);
+    edges(a).forEach((e) => {
+      const other = byId.get(e.id);
+      if (!other || !LINKED.has(e.type) || dropped.has(other) || dropped.has(a)) return;
+      const aEarlier = (a.year ?? 9999) <= (other.year ?? 9999);
+      dropped.add(aEarlier ? other : a); // keep the earlier of two linked shows
+    });
+  });
+  return items.filter((a) => !dropped.has(a));
+}
 
 /** Pick the first season / first movie of every series, one entry per series, keeping the order given. */
 export function firstEntries(items) {
@@ -320,7 +346,7 @@ export function firstEntries(items) {
   items.forEach((a) => {
     const k = seriesKey(a.title);
     if (!k || isBlocked(a) || SEQUEL.test(a.title) || (a.type && !['TV', 'Movie', 'ONA'].includes(a.type))) return;
-    const slot = best.find((b) => sameSeries(b.k, k));
+    const slot = best.find((b) => sameKey(b.k, k));
     if (!slot) return best.push({ k, a });
     const earlier = (a.year ?? 9999) < (slot.a.year ?? 9999) || ((a.year ?? 9999) === (slot.a.year ?? 9999) && a.type === 'TV' && slot.a.type !== 'TV');
     if (earlier) Object.assign(slot, { k, a });

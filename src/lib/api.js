@@ -387,6 +387,13 @@ query ($ids: [Int], $page: Int) {
   }
 }`;
 
+const RELATIONS_QUERY = `
+query ($ids: [Int], $page: Int) {
+  Page(page: $page, perPage: 50) {
+    media(type: ANIME, idMal_in: $ids) { idMal relations { edges { relationType node { idMal } } } }
+  }
+}`;
+
 const ONE_QUERY = `
 query ($id: Int, $idMal: Int) {
   Media(id: $id, idMal: $idMal, type: ANIME) {${MEDIA_FIELDS} }
@@ -529,6 +536,17 @@ function anilist() {
       }
       return out;
     },
+    /** How shows connect to each other. Returns Map(malId -> [{ type: 'PREQUEL', id: malId }]). */
+    async relationsByMalIds(ids, signal) {
+      const out = new Map();
+      for (let i = 0; i < ids.length; i += 50) {
+        const data = await gql(RELATIONS_QUERY, { ids: ids.slice(i, i + 50), page: 1 }, { signal, ttl: 24 * 60 * 60 * 1000 });
+        (data?.Page?.media ?? []).forEach((m) =>
+          out.set(m.idMal, (m.relations?.edges ?? []).filter((e) => e.node?.idMal).map((e) => ({ type: e.relationType, id: e.node.idMal }))),
+        );
+      }
+      return out;
+    },
     async genresByMalIds(ids, signal) {
       const out = new Map();
       for (let i = 0; i < ids.length; i += 50) {
@@ -638,6 +656,17 @@ export async function getStreamingLinks(id, signal) {
 /** Title / cover / episodes for MAL ids (used to fill the watchlist from an imported list). Throws if AniList is unreachable. */
 export function getBasicsForMalIds(ids, signal, onProgress) {
   return ANILIST.basicsByMalIds(ids, signal, onProgress);
+}
+
+/** Prequel / sequel links between shows (AniList). Empty map if AniList is unreachable, so callers fall back to title checks. */
+export async function getRelationsForMalIds(ids, signal) {
+  try {
+    return await ANILIST.relationsByMalIds(ids, signal);
+  } catch (err) {
+    if (err.name === 'AbortError' || signal?.aborted) throw err;
+    console.warn(`[animood] relations lookup failed: ${err.message}`);
+    return new Map();
+  }
 }
 
 /** Genre names for a batch of MAL ids (used to learn from an imported list). Empty map if AniList is unreachable. */

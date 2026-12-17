@@ -17,10 +17,14 @@ def tenrai(route):
 def anilist(route):
     if route.request.method == "OPTIONS":
         route.fulfill(status=204, headers={"access-control-allow-origin": "*", "access-control-allow-headers": "content-type,accept", "access-control-allow-methods": "POST"}); return
-    ids = json.loads(route.request.post_data)["variables"].get("ids", [])
+    body = json.loads(route.request.post_data); ids = body["variables"].get("ids", [])
+    if "relations" in body["query"]:  # even ids have a prequel, so they must not be offered
+        media = [{"idMal": i, "relations": {"edges": [{"relationType": "PREQUEL", "node": {"idMal": i + 1000}}] if i % 2 == 0 else []}} for i in ids]
+        route.fulfill(status=200, content_type="application/json", headers={"access-control-allow-origin": "*"}, body=json.dumps({"data": {"Page": {"media": media}}})); return
     media = [{"id": i, "idMal": i, "title": {"english": "Mine " + chr(97 + i // 26) + chr(97 + i % 26) + "xyz"}, "coverImage": {"large": "https://cdn.myanimelist.net/m/%d.webp" % i}, "episodes": 12, "genres": ["Slice of Life"], "tags": []} for i in ids]
     route.fulfill(status=200, content_type="application/json", headers={"access-control-allow-origin": "*"}, body=json.dumps({"data": {"Page": {"media": media}}}))
 
+def mine_name(i): return "Mine " + chr(97 + i // 26) + chr(97 + i % 26) + "xyz"
 ENTRIES = {str(i): ["completed", 10 - (i % 5), 12] for i in range(1, 51)}
 with sync_playwright() as p:
     b = p.chromium.launch(); pg = b.new_page(viewport={"width": 390, "height": 844}); errs = []
@@ -30,14 +34,16 @@ with sync_playwright() as p:
     pg.goto(BASE); pg.evaluate("e=>localStorage.setItem('animood:mal',JSON.stringify({hideSeen:true,entries:e,seeds:[]}))", ENTRIES)
     pg.goto(BASE + "#/quiz"); pg.reload(); pg.wait_for_selector(".qz-title")
     pg.get_by_role("button", name="Begin the quiz").click(force=True); pg.wait_for_selector(".quiz-tile")
-    total = int(pg.locator(".quiz-step").text_content().split(" of ")[1]); mine = 0
+    total = int(pg.locator(".quiz-step").text_content().split(" of ")[1]); mine = 0; shown = []
     for step in range(total):
         names = pg.locator(".quiz-name").all_inner_texts()
         check(len(names) == 15, "page %d has exactly 15 (%d)" % (step + 1, len(names)))
-        n = sum(1 for x in names if x.startswith("Mine")); mine += n
-        check(n >= 3, "page %d has shows from your list (%d)" % (step + 1, n))
+        n = sum(1 for x in names if x.startswith("Mine")); mine += n; shown += names
+        check(step >= 5 or n >= 3, "page %d has shows from your list (%d)" % (step + 1, n))
         if step < total - 1:
             pg.get_by_role("button", name="Next").click(); pg.wait_for_function("t=>document.querySelector('.quiz-step').textContent.startsWith('Page %d')" % (step + 2))
     check(total == 10, "ten full pages (%d)" % total)
+    check(not any(mine_name(i) in shown for i in range(2, 51, 2)), "shows that have a prequel are never offered")
+    check(any(mine_name(i) in shown for i in range(1, 51, 2)), "first seasons from your list still are")
     check(not errs, "no errors %s" % errs); b.close()
 print("\nALL PASS" if not problems else "\nFAILED %d" % len(problems)); sys.exit(1 if problems else 0)
