@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Minus, Plus, Trash2 } from 'lucide-react';
 import { MOODS } from '../lib/moods.js';
 import { useWatchlist } from '../lib/storage.js';
-import { Cover, PageHeader } from '../components/ui.jsx';
+import { Cover, Mascot, PageHeader } from '../components/ui.jsx';
 
 const TABS = [
   { id: 'watching', label: 'Watching' },
@@ -137,6 +137,7 @@ export default function Watchlist() {
 
       {shown.length === 0 ? (
         <div className="state">
+          <Mascot className="mascot-state" />
           <div className="cloud">
             {all.length === 0
               ? 'Nothing saved yet. Tell me how you feel and add what catches your eye.'

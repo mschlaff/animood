@@ -15,6 +15,7 @@ import {
   SkeletonCards,
   TierToggle,
   UserBubble,
+  Mascot,
 } from '../components/ui.jsx';
 
 const MAX_PAGE = 3;
@@ -184,8 +185,12 @@ export default function Home() {
 
   return (
     <div className="home">
+      <Mascot className="mascot-home" />
       <section className="chat" aria-label="Mood check-in">
-        <CloudBubble>How's your heart feeling today?</CloudBubble>
+        <div className="chat-greet">
+          <Mascot className="mascot-greet" />
+          <CloudBubble>How's your heart feeling today?</CloudBubble>
+        </div>
         <MoodChips selected={chipMood ?? moodIds} onSelect={pickChip} />
         <CloudInput value={draft} onChange={setDraft} onSubmit={submitDraft} placeholder="or describe how you feel..." />
 
@@ -260,6 +265,7 @@ export default function Home() {
         {result.status === 'error' && <ErrorBubble message={result.message} onRetry={() => setReload((n) => n + 1)} />}
         {result.status === 'done' && shown.length === 0 && (
           <div className="state">
+            <Mascot className="mascot-state" />
             <CloudBubble>Nothing matched that one yet. Try another discovery setting, “Show different ones”, or another mood.</CloudBubble>
           </div>
         )}

@@ -4,7 +4,7 @@ import { Trash2 } from 'lucide-react';
 import { MOODS, moodColor, moodLabel } from '../lib/moods.js';
 import { useFeedback, useMoodLog } from '../lib/storage.js';
 import Insights from '../components/Insights.jsx';
-import { MoodChips, PageHeader } from '../components/ui.jsx';
+import { Mascot, MoodChips, PageHeader } from '../components/ui.jsx';
 
 const dayKey = (d) => {
   const date = new Date(d);
@@ -78,6 +78,7 @@ export default function Timeline() {
 
       {entries.length === 0 ? (
         <div className="state">
+          <Mascot className="mascot-state" />
           <div className="cloud">Your timeline is empty. Check in above, or log a feeling from any anime's page.</div>
         </div>
       ) : (

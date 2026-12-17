@@ -210,9 +210,18 @@ export function SkeletonCards({ count = 6 }) {
   );
 }
 
+import mascotUrl from '../assets/mascot.webp';
+import mascotCloudsUrl from '../assets/mascot-clouds.webp';
+
+/** The animood mascot. `clouds` is the version with clouds and stars behind her. Decorative, so it is hidden from screen readers. */
+export function Mascot({ clouds = false, className = '' }) {
+  return <img className={`mascot ${className}`} src={clouds ? mascotCloudsUrl : mascotUrl} alt="" aria-hidden="true" draggable="false" />;
+}
+
 export function ErrorBubble({ message, onRetry }) {
   return (
     <div className="state">
+      <Mascot className="mascot-state" />
       <CloudBubble>
         The sky got a bit cloudy and I couldn't reach the anime database{message ? ` (${message})` : ''}. Give it a moment and
         try again.

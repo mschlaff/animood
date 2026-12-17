@@ -9,7 +9,7 @@ import { useCloud } from '../lib/sync.js';
 import { CURATED, PINNED } from '../lib/curated.js';
 import { seriesKey } from '../lib/taste.js';
 import { MIN_PICKS, auraFor, canvasBlob, drawCard, firstEntries, firstOfFranchise, isBlocked, isTaken, scorePicks } from '../lib/quiz.js';
-import { Cover, ErrorBubble } from '../components/ui.jsx';
+import { Cover, ErrorBubble, Mascot } from '../components/ui.jsx';
 
 const PAGE_SHOWS = 15; // 5 rows of 3 on a phone, 3 rows of 5 on a desktop
 
@@ -207,6 +207,7 @@ function Intro({ onStart }) {
         <Moon className="qz-float h3" size={36} fill="currentColor" />
         <Cloud className="qz-float h4" size={40} fill="currentColor" />
       </div>
+      <Mascot clouds className="mascot-quiz" />
       <p className="qz-eyebrow">a tiny quiz for big feelings</p>
       <h1 id="qz-title" className="qz-title display">
         <Wave text="Discover your" />
