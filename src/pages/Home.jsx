@@ -23,6 +23,7 @@ import {
 } from '../components/ui.jsx';
 
 const MAX_PAGE = 3;
+const MAX_ROUNDS = 5; // how many further lists to read when too few shows survive the filters
 const PAGE_SIZE = 12;
 const HIDE_POOL = 36; // bigger pool when hiding seen shows, so there is still a full page after filtering
 const TUNED_POOL = 24; // once tuned, fetch extra candidates so re-ranking has room to work
@@ -160,24 +161,31 @@ export default function Home() {
         const size = filtering ? HIDE_POOL : isTuned(known) || ids.length ? TUNED_POOL : PAGE_SIZE;
         // A genre is matched on the shows we get back, so look through a few pages' worth to have enough of it.
         const wide = genre ? 3 : 1;
-        const batches = await Promise.all(
-          Array.from({ length: wide }, (_, i) => (page - 1) * wide + i + 1 + SHIFT).map((p) =>
-            ids.length ? recommendForMoods(ids, p, controller.signal, tier, size).catch(() => []) : getTopAnime(p, controller.signal, tier, size).catch(() => []),
-          ),
-        );
-        const seen = new Set();
-        let pool = shuffled(batches.flat().filter((a) => !seen.has(a.id) && seen.add(a.id)));
-        if (!pool.length) {
-          // Nothing that far in (a narrow mood or tier): fall back to the start of the list.
-          const back = await Promise.all(
-            Array.from({ length: wide }, (_, i) => (page - 1) * wide + i + 1).map((p) =>
+        const fetchPages = (from) =>
+          Promise.all(
+            Array.from({ length: wide }, (_, i) => from + i).map((p) =>
               ids.length ? recommendForMoods(ids, p, controller.signal, tier, size).catch(() => []) : getTopAnime(p, controller.signal, tier, size).catch(() => []),
             ),
-          );
-          pool = shuffled(back.flat().filter((a) => !seen.has(a.id) && seen.add(a.id)));
+          ).then((b) => b.flat());
+        // First seasons only, hidden genres and seen shows all thin a page out, so keep reading further lists until a page is full.
+        const have = new Set();
+        let pool = [];
+        let unseenCount = 0;
+        for (let round = 0; round < MAX_ROUNDS && unseenCount < PAGE_SIZE; round++) {
+          const from = (page - 1) * wide + 1 + round * MAX_PAGE * wide;
+          let got = await fetchPages(from + SHIFT);
+          if (!got.length && SHIFT) got = await fetchPages(from); // nothing that far in (a narrow mood or tier): use the start of the list
+          if (!got.length) {
+            if (round === 0) await (ids.length ? recommendForMoods(ids, page, controller.signal, tier, size) : getTopAnime(page, controller.signal, tier, size)); // all failed: surface the error
+            break;
+          }
+          const newOnes = got.filter((a) => !have.has(a.id) && have.add(a.id));
+          if (!newOnes.length) break; // the source is repeating itself
+          const fresh = await firstOnly(newOnes, controller.signal);
+          pool = firstEntries([...pool, ...shuffled(fresh)], { keepBlocked: true });
+          const kept = applyGenres(pool, genre, avoid);
+          unseenCount = filtering ? kept.filter((a) => !seenRef.current.has(String(a.id))).length : kept.length;
         }
-        pool = await firstOnly(pool, controller.signal);
-        if (!pool.length && batches.length) await (ids.length ? recommendForMoods(ids, page, controller.signal, tier, size) : getTopAnime(page, controller.signal, tier, size)); // all failed: surface the error
         const raw = applyGenres(pool, genre, avoid);
         const unseen = filtering ? raw.filter((a) => !seenRef.current.has(String(a.id))) : raw;
         const hidden = raw.length - unseen.length;
