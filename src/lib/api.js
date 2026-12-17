@@ -24,7 +24,7 @@ const PAGE_SIZE = 12;
 
 const memoryCache = new Map();
 const lanes = {}; // one queue per provider, so Tenrai and AniList requests run side by side
-const GAP = { anilist: 600 };
+const GAP = { anilist: 700 }; // AniList allows about 90 requests a minute
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const abortError = () => new DOMException('Aborted', 'AbortError');
@@ -58,21 +58,18 @@ function writeCache(key, data) {
   }
 }
 
+// Requests start at least GAP apart (rate limit), but they may overlap: a slow response no longer holds up the next request.
 function enqueue(task, signal, lane = 'default') {
-  const l = (lanes[lane] ??= { queue: Promise.resolve(), last: 0 });
-  const run = l.queue.then(async () => {
+  const l = (lanes[lane] ??= { next: 0 });
+  const startAt = Math.max(Date.now(), l.next);
+  l.next = startAt + (GAP[lane] ?? MIN_GAP_MS);
+  return (async () => {
     if (signal?.aborted) throw abortError();
-    const wait = Math.max(0, l.last + (GAP[lane] ?? MIN_GAP_MS) - Date.now());
-    if (wait) await sleep(wait);
+    const wait = startAt - Date.now();
+    if (wait > 0) await sleep(wait);
     if (signal?.aborted) throw abortError();
-    try {
-      return await task();
-    } finally {
-      l.last = Date.now();
-    }
-  });
-  l.queue = run.catch(() => {});
-  return run;
+    return task();
+  })();
 }
 
 /** fetch + JSON with retry on 429/5xx. Network failures throw immediately (provider is unreachable). */
@@ -388,8 +385,7 @@ query ($ids: [Int], $page: Int) {
   }
 }`;
 
-const FIND_FIELDS = `id idMal title { romaji english native } synonyms coverImage { extraLarge large } averageScore popularity episodes seasonYear
-  status format description(asHtml: false) genres tags { name rank isMediaSpoiler } siteUrl`;
+const FIND_FIELDS = `id idMal title { romaji english native } synonyms coverImage { large } averageScore episodes seasonYear status format genres tags { name rank isMediaSpoiler } siteUrl`;
 
 const RELATIONS_QUERY = `
 query ($ids: [Int], $page: Int) {

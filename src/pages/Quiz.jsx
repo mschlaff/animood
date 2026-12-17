@@ -136,14 +136,25 @@ async function streamPages(signal, entries, emit) {
       mineReady = true;
       flush(false);
     });
+  let acceptedUpTo = 0;
   const curated = (async () => {
+    // Three lookups at a time, in order; each one's shows are added as soon as it lands.
     const order = [...PINNED, ...shuffle(CURATED)];
-    for (let i = 0; i < order.length && !enough(); i += 16) {
-      q.curated.push(...accept(await lookupTitles(order.slice(i, i + 16), cache, signal)));
-      flush(false);
-    }
+    const batches = Array.from({ length: Math.ceil(order.length / 16) }, (_, i) => order.slice(i * 16, i * 16 + 16));
+    const arrived = [];
+    let nextBatch = 0;
+    await Promise.all(
+      Array.from({ length: 3 }, async () => {
+        while (nextBatch < batches.length && !enough()) {
+          const i = nextBatch++;
+          arrived[i] = await lookupTitles(batches[i], cache, signal);
+          // keep the batches in order so the pinned shows come first, even if a later batch lands earlier
+          while (arrived[acceptedUpTo]) q.curated.push(...accept(arrived[acceptedUpTo++]));
+          flush(false);
+        }
+      }),
+    );
   })();
-
   await Promise.allSettled([tops, mine, curated]);
   if (signal.aborted) return;
   if (pages.length * PAGE_SHOWS + pending() < room) {
