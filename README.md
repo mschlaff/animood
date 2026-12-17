@@ -104,7 +104,6 @@ For local dev put the same two values in `.env.local`.
 ## Roadmap
 
 - Custom themes saved in user profile
-- Fix truly niche and hidden gem status - looks like recommendations are broken
 
 ## Credits
 
