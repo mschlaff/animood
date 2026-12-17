@@ -72,6 +72,7 @@ with sync_playwright() as p:
     check(pg.evaluate("document.documentElement.scrollWidth<=390"), "no horizontal scroll: " + pg.evaluate("[...document.querySelectorAll('body *')].filter(e=>e.getBoundingClientRect().right>391).slice(0,4).map(e=>e.className||e.tagName).join(',')"))
     pg.screenshot(path=os.path.join(tempfile.gettempdir(), "quizresult.png"), full_page=True)
     pg.set_viewport_size({"width": 1280, "height": 900}); pg.wait_for_timeout(300)
+    pg.evaluate("window.scrollTo(0,0)"); pg.wait_for_timeout(200)
     card = pg.locator(".qz-card-block").bounding_box(); info = pg.locator(".qz-title-block").bounding_box()
     check(info["x"] > card["x"] + card["width"] - 5 and abs(info["y"] - card["y"]) < 60, "desktop: card sits beside the details (%d vs %d)" % (card["x"], info["x"]))
     pg.screenshot(path=os.path.join(tempfile.gettempdir(), "quizdesktop.png"))
