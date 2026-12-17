@@ -301,16 +301,19 @@ function Result({ picks, pool, outcome, onRetake }) {
       <canvas ref={canvasRef} hidden />
       {!ready && <Reading />}
       {ready && (
-        <>
+        <div className="qz-layout">
           <div className="qz-confetti" aria-hidden="true">
             {CONFETTI.map(([x, d, c, s], i) => (
               <span key={i} style={{ left: `${x}%`, '--d': `${d}s`, '--c': c, '--s': `${s}px` }} />
             ))}
           </div>
-          <p className="qz-eyebrow">your anime mood is</p>
-          <h1 className="qz-aura-name display">{aura.name}</h1>
-          <p className="qz-combo">{aura.combo}</p>
+          <div className="qz-title-block">
+            <p className="qz-eyebrow">your anime mood is</p>
+            <h1 className="qz-aura-name display">{aura.name}</h1>
+            <p className="qz-combo">{aura.combo}</p>
+          </div>
 
+          <div className="qz-card-block">
           <img className="quiz-card" src={img} alt={`Share card: my anime mood is ${aura.name}`} />
           <div className="qz-actions">
             <button type="button" className="qz-go small" onClick={share}>
@@ -323,6 +326,7 @@ function Result({ picks, pool, outcome, onRetake }) {
             </button>
           </div>
           <p className="qz-fine" role="status">{note || 'For Instagram: save the card, then add it to your story.'}</p>
+          </div>
 
           <div className="qz-panel">
             <p className="qz-blurb">{aura.blurb}</p>
@@ -342,6 +346,7 @@ function Result({ picks, pool, outcome, onRetake }) {
             <p className="qz-friend">Best friends with: <strong>{aura.friend}</strong>. Send them the quiz!</p>
           </div>
 
+          <div className="qz-sugg-block">
           <h2 className="display qz-h">Try these next</h2>
           {suggestions.length === 0 && <p className="subtitle">Nothing new to suggest right now, but your card is ready.</p>}
           {suggestions.length > 0 && (
@@ -357,7 +362,8 @@ function Result({ picks, pool, outcome, onRetake }) {
               ))}
             </ul>
           )}
-        </>
+          </div>
+        </div>
       )}
     </div>
   );
