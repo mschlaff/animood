@@ -33,6 +33,7 @@ const SUFFIXES = [
   /\s+(?:season|part|cour|series|s)\s*\d+$/,
   /\s+\d+(?:st|nd|rd|th)\s+season$/,
   /\s+(?:ii|iii|iv|vi|vii|viii|ix)$/,
+  /\s+(?:first|second|third|fourth|fifth|final|extra|battle|legend|\d+(?:st|nd|rd|th)?)\s+stage\b.*$/, // Initial D First Stage, Extra Stage, Battle Stage
 ];
 
 /** "Gintama: Enchousen", "Gintama Season 4" and "Gintama°" all become "gintama". */

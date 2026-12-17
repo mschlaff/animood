@@ -12,7 +12,7 @@ def tenrai(route):
     url = route.request.url
     if "/genres/anime" in url: body = {"data": [{"mal_id": n, "name": g} for n, g in [(1, "Action"), (4, "Comedy"), (8, "Drama"), (10, "Fantasy"), (36, "Slice of Life")]]}
     else:
-        body = {"data": [item((hash(url) % 100000) * 100 + i, "Other %d-%d" % (hash(url) % 100000, i), 2010 + i) for i in range(24)], "pagination": {"has_next_page": False}}
+        body = {"data": [item((hash(url) % 100000) * 100 + i, "Other%d_%d" % (hash(url) % 100000, i), 2010 + i) for i in range(24)], "pagination": {"has_next_page": False}}
     route.fulfill(status=200, content_type="application/json", headers=H, body=json.dumps(body))
 
 def anilist(route):

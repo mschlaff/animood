@@ -3,9 +3,9 @@
 
 // Always included.
 export const PINNED = [
-  "Orb: On the Movements of the Earth", "Vivy: Fluorite Eye's Song", 'Blue Giant', 'False Memory', 'Hajime no Ippo', 'Tekkonkinkreet',
-  'Ave Mujica', '91 Days', 'Revolutionary Girl Utena', 'Kono Oto Tomare!', 'Ga-Rei: Zero', 'Akudama Drive', 'Lost in Starlight',
-  'Danganronpa: The Animation', 'Interstella 5555', 'Btooom!',
+  "Vivy: Fluorite Eye's Song", 'Blue Giant', 'False Memory', 'Hajime no Ippo', 'Tekkonkinkreet',
+  'Ave Mujica', '91 Days', 'Revolutionary Girl Utena', 'Kono Oto Tomare!', 'Akudama Drive', 'Lost in Starlight',
+  'Danganronpa: The Animation', 'Btooom!',
 ];
 
 export const CURATED = [

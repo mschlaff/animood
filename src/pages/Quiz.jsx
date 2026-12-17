@@ -252,7 +252,7 @@ function Result({ picks, pool, outcome, onRetake }) {
       pool.filter((a) => !isBlocked(a) && !skipIds.has(String(a.id)) && !isTaken(skipKeys, a)),
       second ? [top, second] : [top],
     ).forEach((a) => !isTaken(out.map((o) => seriesKey(o.title)), a) && out.push(a)); // no two suggestions from one series
-    return out.slice(0, 4);
+    return out.slice(0, 6); // 6 fills two even rows of 3
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pool, picks, top, second, signedIn]);
 

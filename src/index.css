@@ -2050,12 +2050,13 @@ html { scrollbar-color: #a9d3f0 transparent; }
 }
 .quiz-suggest {
   list-style: none;
-  margin: 0;
+  margin: 0 auto;
   padding: 0;
+  max-width: 480px;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
-  gap: 14px;
-  text-align: left;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px 12px;
+  text-align: center;
 }
 .quiz-pick-link {
   display: flex;
@@ -2064,7 +2065,7 @@ html { scrollbar-color: #a9d3f0 transparent; }
   text-decoration: none;
   color: var(--navy);
   font-weight: 700;
-  font-size: 14px;
+  font-size: 13px;
 }
 .quiz-pick-link .quiz-cover {
   box-shadow: var(--shadow);

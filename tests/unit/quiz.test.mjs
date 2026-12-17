@@ -48,3 +48,9 @@ assert.equal(combos.size, 28, 'every pair of moods has its own combo name');
 assert.equal(auraFor('cozy', 'melancholy').combo, 'Tea and a Good Cry');
 assert.equal(auraFor('calm', null).combo, ALIAS.calm);
 console.log('combos ok');
+
+const initialD = ['Initial D First Stage', 'Initial D Second Stage', 'Initial D Third Stage', 'Initial D Fourth Stage', 'Initial D Extra Stage', 'Initial D Battle Stage', 'Initial D Final Stage', 'Initial D'].map((x, i) => t(x, 1998 + i));
+assert.deepEqual(firstEntries(initialD).map((a) => a.title), ['Initial D First Stage']);
+assert.deepEqual(firstEntries([t('Sword Art Online', 2012), t('Sword Art Online Alternative: Gun Gale Online', 2018), t('Cowboy Bebop', 1998)]).map((a) => a.title), ['Sword Art Online', 'Cowboy Bebop']);
+for (const x of ['Interstella5555: The 5tory of The 5ecret 5tar 5ystem', 'Interstella 5555', 'Ga-Rei: Zero', 'Ga-Rei Zero', 'Orb: On the Movements of the Earth']) assert.equal(isBlocked({ title: x }), true, x);
+console.log('stages ok');

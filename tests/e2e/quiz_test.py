@@ -16,8 +16,8 @@ def tenrai(route):
         g = int(url.split("genres=")[1].split("&")[0].replace("%2C", ",").split(",")[0]) if "genres=" in url else 0
         base = 100 * (g + 1)
         h = hash(url) % 100000
-        data = [item(base + i, "Show %d-%d" % (hash(url) % 100000, i), 2010 + i) for i in range(24)]
-        data += [item(base + 50, "Show %d-0 Season 2" % h, 2015), item(base + 51, "Show %d-0 the Movie" % h, 2012, "Movie"), item(base + 52, "Show %d-1 2nd Season" % h, 2020), item(base + 53, "Show %d-1 Final Season" % h, 2022)]
+        data = [item(base + i, "Show%d_%d" % (hash(url) % 100000, i), 2010 + i) for i in range(24)]
+        data += [item(base + 50, "Show%d_0 Season 2" % h, 2015), item(base + 51, "Show%d_0 the Movie" % h, 2012, "Movie"), item(base + 52, "Show%d_1 2nd Season" % h, 2020), item(base + 53, "Show%d_1 Final Season" % h, 2022)]
         body = {"data": data, "pagination": {"has_next_page": False}}
     route.fulfill(status=200, content_type="application/json", headers=H, body=json.dumps(body))
 
@@ -28,7 +28,9 @@ with sync_playwright() as p:
     pg.route("**/graphql.anilist.co/**", lambda r: r.abort())
     import base64
     PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")
-    pg.route("**/cdn.myanimelist.net/**", lambda r: r.fulfill(status=200, content_type="image/png", headers={"access-control-allow-origin": "*"}, body=PNG))
+    proxied = []
+    pg.route("**/cdn.myanimelist.net/**", lambda r: r.abort() if r.request.all_headers().get("origin") else r.fulfill(status=200, content_type="image/png", body=PNG))  # plain <img> works, CORS requests fail, like the real host
+    pg.route("**/images.weserv.nl/**", lambda r: (proxied.append(r.request.url), r.fulfill(status=200, content_type="image/png", headers={"access-control-allow-origin": "*"}, body=PNG)))
     pg.goto(BASE + "#/quiz"); pg.wait_for_selector(".qz-title")
     check("animemood" in pg.inner_text(".qz-title").replace("\n", "").lower(), "landing page greets with the title")
     pg.screenshot(path=os.path.join(tempfile.gettempdir(), "quizintro.png"))
@@ -59,7 +61,8 @@ with sync_playwright() as p:
     pg.get_by_role("button", name="Reveal my mood").click()
     pg.wait_for_selector("img.quiz-card", timeout=20000)
     check(len(pg.locator(".qz-aura-name").inner_text()) > 2, "result names a mood: " + pg.locator(".qz-aura-name").inner_text())
-    check(pg.locator(".quiz-suggest li").count() > 0, "suggestions shown (%d)" % pg.locator(".quiz-suggest li").count())
+    check(pg.locator(".quiz-suggest li").count() >= 5, "at least 5 suggestions (%d)" % pg.locator(".quiz-suggest li").count())
+    check(len(proxied) >= 3, "share card covers load through the CORS proxy when the host blocks CORS (%d)" % len(proxied))
     check(pg.evaluate("document.querySelector('img.quiz-card').src.startsWith('data:image/png')"), "share card rendered")
     check(pg.evaluate("(()=>{const c=document.querySelector('canvas');return c.width===1080&&c.height===1920})()"), "card is story sized")
     pg.evaluate("delete navigator.canShare; delete navigator.share")

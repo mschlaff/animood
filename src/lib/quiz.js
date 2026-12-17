@@ -305,16 +305,19 @@ export async function drawCard(canvas, { top, second, meters, suggestions }) {
   ctx.fillText('mschlaff.github.io/animood/#/quiz', W / 2, 1870);
 }
 
-// Covers only draw if their host allows CORS; otherwise the card shows a colored placeholder (a tainted canvas can't be saved).
-function loadImage(src) {
-  return new Promise((resolve) => {
-    if (!src) return resolve(null);
+// A tainted canvas can't be saved, so covers only draw when they load with CORS. Most anime image hosts don't allow that,
+// so the second try goes through a public image proxy that does (it only ever sees the cover's address).
+const loadOne = (url) =>
+  new Promise((resolve) => {
     const img = new Image();
     img.crossOrigin = 'anonymous';
     img.onload = () => resolve(img);
     img.onerror = () => resolve(null);
-    img.src = src;
+    img.src = url;
   });
+async function loadImage(src) {
+  if (!src) return null;
+  return (await loadOne(src)) ?? (await loadOne(`https://images.weserv.nl/?url=${encodeURIComponent(src)}&w=360&h=540&fit=cover&output=jpg`));
 }
 
 export function canvasBlob(canvas) {
@@ -322,14 +325,19 @@ export function canvasBlob(canvas) {
 }
 
 // Titles that are clearly a later season, part or side story. The quiz only offers the first entry of a series.
-const SEQUEL = /\b(?:season|cour|part|series)\s*\d+\b|\b\d+(?:st|nd|rd|th)\s+(?:season|cour)\b|\b(?:final|last|new|second|third)\s+(?:season|chapter)\b|\s(?:ii|iii|iv|vi|vii|viii|ix)$|\s[2-9]$|\b(?:ova|oad|special|specials|recap)\b/i;
+const SEQUEL = /\b(?:season|cour|part|series)\s*\d+\b|\b\d+(?:st|nd|rd|th)\s+(?:season|cour)\b|\b(?:final|last|new|second|third)\s+(?:season|chapter)\b|\s(?:ii|iii|iv|vi|vii|viii|ix)$|\s[2-9]$|\b(?:second|third|fourth|fifth|final|extra|battle|legend|[2-9](?:nd|rd|th)?)\s+stage\b|\b(?:ova|oad|special|specials|recap)\b/i;
 
 // Never offered, in the quiz or as a suggestion.
-const BLOCKED = /dragon\s?ball|naruto|boruto|one\s?piece|bleach|gintama|\u9280\u9B42|\u30C9\u30E9\u30B4\u30F3\u30DC\u30FC\u30EB|\u30CA\u30EB\u30C8|\u30EF\u30F3\u30D4\u30FC\u30B9|\u30D6\u30EA\u30FC\u30C1/i;
+const BLOCKED = /dragon\s?ball|naruto|boruto|one\s?piece|bleach|gintama|interstella\s?5555|ga-?rei|orb:?\s+on the movements|chi\.\s*chikyuu no undou|\u9280\u9B42|\u55B0\u970A|\u5730\u7403\u306E\u904B\u52D5\u306B\u3064\u3044\u3066|\u30A4\u30F3\u30BF\u30FC\u30B9\u30C6\u30E9|\u30C9\u30E9\u30B4\u30F3\u30DC\u30FC\u30EB|\u30CA\u30EB\u30C8|\u30EF\u30F3\u30D4\u30FC\u30B9|\u30D6\u30EA\u30FC\u30C1/i;
 export const isBlocked = (a) => BLOCKED.test(`${a.title ?? ''} ${a.japaneseTitle ?? ''}`);
 
 // Series keys match when they are the same name, one starts with the other, or they differ only by spaces ("Interstella 5555" / "Interstella5555").
-const sameKey = (a, b) => sameSeries(a, b) || a.replace(/\s+/g, '') === b.replace(/\s+/g, '');
+const firstWords = (k) => k.split(' ').slice(0, 2).join(' ');
+const sameKey = (a, b) =>
+  sameSeries(a, b) ||
+  a.replace(/\s+/g, '') === b.replace(/\s+/g, '') ||
+  // "Initial D" / "Initial D Battle Stage": two or more words in common at the start means the same franchise
+  (a.includes(' ') && b.includes(' ') && firstWords(a).length >= 7 && firstWords(a) === firstWords(b));
 
 /** True when `a` is the same series as something already in `taken` (a list of series keys). */
 export const isTaken = (taken, a) => {
