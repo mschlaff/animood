@@ -23,8 +23,8 @@ const PAGE_SIZE = 12;
 // ---------------------------------------------------------------------------
 
 const memoryCache = new Map();
-let queue = Promise.resolve();
-let lastRequestAt = 0;
+const lanes = {}; // one queue per provider, so Tenrai and AniList requests run side by side
+const GAP = { anilist: 600 };
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const abortError = () => new DOMException('Aborted', 'AbortError');
@@ -58,19 +58,20 @@ function writeCache(key, data) {
   }
 }
 
-function enqueue(task, signal) {
-  const run = queue.then(async () => {
+function enqueue(task, signal, lane = 'default') {
+  const l = (lanes[lane] ??= { queue: Promise.resolve(), last: 0 });
+  const run = l.queue.then(async () => {
     if (signal?.aborted) throw abortError();
-    const wait = Math.max(0, lastRequestAt + MIN_GAP_MS - Date.now());
+    const wait = Math.max(0, l.last + (GAP[lane] ?? MIN_GAP_MS) - Date.now());
     if (wait) await sleep(wait);
     if (signal?.aborted) throw abortError();
     try {
       return await task();
     } finally {
-      lastRequestAt = Date.now();
+      l.last = Date.now();
     }
   });
-  queue = run.catch(() => {});
+  l.queue = run.catch(() => {});
   return run;
 }
 
@@ -88,10 +89,10 @@ async function fetchJson(url, init, signal) {
   throw lastError;
 }
 
-function cachedRequest(key, ttl, doFetch, signal) {
+function cachedRequest(key, ttl, doFetch, signal, lane) {
   const cached = readCache(key, ttl);
   if (cached) return Promise.resolve(cached);
-  return enqueue(doFetch, signal).then((data) => {
+  return enqueue(doFetch, signal, lane).then((data) => {
     writeCache(key, data);
     return data;
   });
@@ -211,7 +212,7 @@ function jikanCompatible(name, base) {
     });
     const query = qs.toString();
     const url = `${base}${path}${query ? `?${query}` : ''}`;
-    return cachedRequest(url, ttl, () => fetchJson(url, {}, signal), signal);
+    return cachedRequest(url, ttl, () => fetchJson(url, {}, signal), signal, 'tenrai');
   }
 
   function normalize(a) {
@@ -470,6 +471,7 @@ function anilist() {
           return json.data;
         }),
       signal,
+      'anilist',
     );
   }
 
@@ -550,11 +552,11 @@ function anilist() {
       }
       return out;
     },
-    /** Look shows up by title, many per request. Only results whose title really matches are kept (a wrong hit is dropped). */
+    /** Look shows up by title, many per request. Returns [title, show or null]: a show only counts if its title really matches. */
     async findByTitles(titles, signal) {
       const squash = (t) => String(t ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
       const chunks = [];
-      for (let i = 0; i < titles.length; i += 12) chunks.push(titles.slice(i, i + 12));
+      for (let i = 0; i < titles.length; i += 16) chunks.push(titles.slice(i, i + 16));
       const runs = await Promise.allSettled(
         chunks.map(async (chunk) => {
           const vars = Object.fromEntries(chunk.map((t, j) => [`s${j}`, t]));
@@ -562,12 +564,12 @@ function anilist() {
             .map((_, j) => `m${j}: Page(perPage: 1) { media(search: $s${j}, type: ANIME, isAdult: false, sort: SEARCH_MATCH) { ${FIND_FIELDS} } }`)
             .join(' ')} }`;
           const data = await gql(query, vars, { signal, ttl: 24 * 60 * 60 * 1000 });
-          return chunk.flatMap((t, j) => {
+          return chunk.map((t, j) => {
             const m = data?.[`m${j}`]?.media?.[0];
-            if (!m) return [];
+            if (!m) return [t, null];
             const want = squash(t);
             const names = [m.title?.english, m.title?.romaji, m.title?.native, ...(m.synonyms ?? [])].map(squash).filter((n) => n.length >= 3);
-            return names.some((n) => n.includes(want) || want.includes(n)) ? [normalizeAniList(m)] : [];
+            return [t, names.some((n) => n.includes(want) || want.includes(n)) ? normalizeAniList(m) : null];
           });
         }),
       );
@@ -685,7 +687,7 @@ export function getBasicsForMalIds(ids, signal, onProgress) {
   return ANILIST.basicsByMalIds(ids, signal, onProgress);
 }
 
-/** Hand-picked titles looked up on AniList. [] if AniList is unreachable. */
+/** Hand-picked titles looked up on AniList, as [title, show or null] pairs. [] if AniList is unreachable. */
 export async function getShowsByTitles(titles, signal) {
   try {
     return await ANILIST.findByTitles(titles, signal);

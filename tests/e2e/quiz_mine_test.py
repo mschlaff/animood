@@ -1,3 +1,4 @@
+import re
 import os, sys, json
 sys.path.insert(0, os.path.dirname(__file__))
 from playwright.sync_api import sync_playwright
@@ -43,7 +44,8 @@ with sync_playwright() as p:
     pg.goto(BASE); pg.evaluate("e=>localStorage.setItem('animood:mal',JSON.stringify({hideSeen:true,entries:e,seeds:[]}))", ENTRIES)
     pg.goto(BASE + "#/quiz"); pg.reload(); pg.wait_for_selector(".qz-title")
     pg.get_by_role("button", name="Begin the quiz").click(force=True); pg.wait_for_selector(".quiz-tile")
-    total = int(pg.locator(".quiz-step").text_content().split(" of ")[1]); mine = 0; shown = []
+    pg.wait_for_function("!document.querySelector('.quiz-step').textContent.includes('+')", timeout=60000)
+    total = int(re.search(r"of (\d+)", pg.locator(".quiz-step").text_content()).group(1)); mine = 0; shown = []
     for step in range(total):
         names = pg.locator(".quiz-name").all_inner_texts()
         check(len(names) == 15, "page %d has exactly 15 (%d)" % (step + 1, len(names)))

@@ -1,3 +1,4 @@
+import re
 import os, sys, json, tempfile
 sys.path.insert(0, os.path.dirname(__file__))
 from playwright.sync_api import sync_playwright
@@ -33,7 +34,8 @@ with sync_playwright() as p:
     pg.screenshot(path=os.path.join(tempfile.gettempdir(), "quizintro.png"))
     pg.get_by_role("button", name="Begin the quiz").click(force=True); pg.wait_for_selector(".quiz-tile")
     pg.screenshot(path=os.path.join(tempfile.gettempdir(), "quizpick.png"))
-    total = int(pg.locator(".quiz-step").text_content().split(" of ")[1])
+    pg.wait_for_function("!document.querySelector('.quiz-step').textContent.includes('+')", timeout=60000)
+    total = int(re.search(r"of (\d+)", pg.locator(".quiz-step").text_content()).group(1))
     check(total >= 2, "quiz is split into pages (%d)" % total)
     seen = []
     for step in range(total):

@@ -52,64 +52,107 @@ async function loadMine(entries, signal) {
   }
 }
 
-const take = (list, n) => list.splice(0, n);
+// Shows already looked up are remembered on this device for a week, so repeat visits skip most of the waiting.
+const TITLE_CACHE = 'animood:quiz-titles:v1';
+const TITLE_TTL = 7 * 24 * 60 * 60 * 1000;
+function readTitleCache() {
+  try {
+    const c = JSON.parse(localStorage.getItem(TITLE_CACHE));
+    if (c && Date.now() - c.at < TITLE_TTL) return c;
+  } catch {
+    /* no cache yet */
+  }
+  return { at: Date.now(), items: {} };
+}
 
-async function loadPages(signal, entries) {
-  const [pinnedRaw, curatedRaw, topRuns, mine] = await Promise.all([
-    getShowsByTitles(PINNED, signal),
-    getShowsByTitles(CURATED, signal),
-    Promise.allSettled([1, 2, 3].map((page) => getTopAnime(page, signal, 'popular', 24))),
-    loadMine(entries, signal),
-  ]);
-  const taken = mine.map((a) => seriesKey(a.title));
-  const fresh = (list) =>
+async function lookupTitles(titles, cache, signal) {
+  const need = titles.filter((t) => !(t in cache.items));
+  if (need.length) {
+    (await getShowsByTitles(need, signal)).forEach(([t, a]) => {
+      cache.items[t] = a && { ...a, synopsis: (a.synopsis ?? '').slice(0, 400) };
+    });
+    try {
+      localStorage.setItem(TITLE_CACHE, JSON.stringify(cache));
+    } catch {
+      /* storage full: it still works, just uncached */
+    }
+  }
+  return titles.map((t) => cache.items[t]).filter(Boolean);
+}
+
+/** AniList's prequel links drop sequels that the title check can't recognise. */
+async function onlyFirsts(list, signal) {
+  const ids = list.map((a) => a.id).filter((id) => Number.isInteger(id));
+  return firstOfFranchise(list, ids.length ? await getRelationsForMalIds(ids, signal) : new Map());
+}
+
+/**
+ * Builds the quiz pages and hands them over as they become ready, so the first page shows quickly and the rest keep loading
+ * behind it. Pages that were already shown never change; new ones are only added at the end.
+ * emit({ pages, extra, done }): extra = unused shows (used for suggestions).
+ */
+async function streamPages(signal, entries, emit) {
+  const cache = readTitleCache();
+  const room = MAX_PAGES * PAGE_SHOWS;
+  const taken = [];
+  const ids = new Set();
+  const accept = (list) =>
     firstEntries(list).filter((a) => {
-      if (isTaken(taken, a)) return false;
+      if (ids.has(a.id) || isTaken(taken, a)) return false;
+      ids.add(a.id);
       taken.push(seriesKey(a.title));
       return true;
     });
-  const pinned = fresh(pinnedRaw);
-  const curated = shuffle(fresh(curatedRaw));
-  const tops = fresh(topRuns.filter((r) => r.status === 'fulfilled').flatMap((r) => r.value));
-  const room = MAX_PAGES * PAGE_SHOWS;
-  const picks = shuffle([...pinned, ...curated.slice(0, Math.max(0, room - pinned.length))]);
-  const others = [];
-  const c = [...picks];
-  const t = [...tops];
-  while (c.length || t.length) others.push(...take(c, 3), ...take(t, 1)); // three hand-picked for every popular one
-  if (others.length + mine.length < room) {
-    // Hand-picked lookup came up short (AniList trouble?): fill with the generic mood lists.
-    const runs = await Promise.allSettled(SOURCES.map(([ids, tier, page]) => recommendForMoods(ids, page, signal, tier, 20)));
-    runs.filter((r) => r.status === 'fulfilled').forEach((r) => others.push(...fresh(r.value)));
-  }
-  if (!others.length && !mine.length) throw new Error('empty');
-  // Every third show is one you know (when your list is imported).
-  let flat = [];
-  const m = [...mine];
-  const o = [...others];
-  while (m.length || o.length) {
-    if (m.length) flat.push(m.shift());
-    flat.push(...take(o, 2));
-  }
-  // Titles can't tell every sequel apart, so check AniList's prequel links for the shows we might use.
-  flat = flat.filter((a, i) => flat.findIndex((b) => b.id === a.id) === i); // same show twice under one id
-  const head = flat.slice(0, room + 60);
-  const rel = await getRelationsForMalIds(head.map((a) => a.id).filter((id) => Number.isInteger(id)), signal);
-  flat = [...firstOfFranchise(head, rel), ...flat.slice(head.length)];
-  // Your named favorites always make the cut: swap any that fell past the last page into the end of it.
-  const pin = new Set(pinned.map((a) => a.id));
-  const kept = flat.slice(0, room);
-  const rest = flat.slice(room);
-  rest.filter((a) => pin.has(a.id)).forEach((a) => {
-    const i = kept.findLastIndex((x) => !pin.has(x.id));
-    if (i >= 0) kept[i] = a;
-  });
-  flat = [...kept, ...rest.filter((a) => !pin.has(a.id))];
+  const q = { mine: [], curated: [], top: [] };
   const pages = [];
-  for (let i = 0; i + PAGE_SHOWS <= flat.length && pages.length < MAX_PAGES; i += PAGE_SHOWS) pages.push(flat.slice(i, i + PAGE_SHOWS)); // full pages only
-  if (!pages.length && flat.length) pages.push(flat); // too few shows to fill a page
-  if (!pages.length) throw new Error('empty');
-  return { pages: pages.map(shuffle), extra: flat.slice(pages.length * PAGE_SHOWS) };
+  let n = 0;
+  const pending = () => q.mine.length + q.curated.length + q.top.length;
+  const next = () => {
+    n += 1; // every third show is one you know, one in four is a popular one, the rest are hand-picked
+    if (n % 3 === 1 && q.mine.length) return q.mine.shift();
+    if (n % 4 === 0 && q.top.length) return q.top.shift();
+    return q.curated.shift() ?? q.top.shift() ?? q.mine.shift();
+  };
+  let mineReady = !entries || !Object.keys(entries).length; // with an imported list, wait for it so your shows are mixed in from page 1
+  const flush = (done) => {
+    if (!mineReady && !done) return;
+    while (pages.length < MAX_PAGES && pending() >= PAGE_SHOWS) pages.push(shuffle(Array.from({ length: PAGE_SHOWS }, next)));
+    if (done && !pages.length && pending()) pages.push(shuffle(Array.from({ length: pending() }, next))); // too few shows to fill a page
+    if (!signal.aborted) emit({ pages: [...pages], extra: [...q.mine, ...q.curated, ...q.top], done });
+  };
+  const enough = () => pages.length * PAGE_SHOWS + pending() >= room + 40;
+
+  const tops = (async () => {
+    for (const page of [1, 2, 3]) {
+      if (enough()) return;
+      const list = await getTopAnime(page, signal, 'popular', 24);
+      q.top.push(...(await onlyFirsts(accept(list), signal)));
+      flush(false);
+    }
+  })();
+  const mine = loadMine(entries, signal)
+    .then(async (list) => q.mine.push(...(await onlyFirsts(accept(list), signal))))
+    .finally(() => {
+      mineReady = true;
+      flush(false);
+    });
+  const curated = (async () => {
+    const order = [...PINNED, ...shuffle(CURATED)];
+    for (let i = 0; i < order.length && !enough(); i += 16) {
+      q.curated.push(...accept(await lookupTitles(order.slice(i, i + 16), cache, signal)));
+      flush(false);
+    }
+  })();
+
+  await Promise.allSettled([tops, mine, curated]);
+  if (signal.aborted) return;
+  if (pages.length * PAGE_SHOWS + pending() < room) {
+    // Not enough hand-picked shows (AniList trouble?): fill with the generic mood lists.
+    const runs = await Promise.allSettled(SOURCES.map(([moods, tier, page]) => recommendForMoods(moods, page, signal, tier, 20)));
+    runs.filter((r) => r.status === 'fulfilled').forEach((r) => q.curated.push(...accept(r.value)));
+  }
+  if (!pages.length && !pending()) throw new Error('empty');
+  flush(true);
 }
 
 // [left %, top %, size px, delay s, color]
@@ -311,7 +354,7 @@ function Result({ picks, pool, outcome, onRetake }) {
 
 export default function Quiz() {
   const [stage, setStage] = useState('intro');
-  const [pool, setPool] = useState({ status: 'loading', pages: [], extra: [] });
+  const [pool, setPool] = useState({ status: 'loading', pages: [], extra: [], done: false });
   const [step, setStep] = useState(0);
   const [picked, setPicked] = useState(() => new Set());
   const [outcome, setOutcome] = useState(null);
@@ -321,10 +364,10 @@ export default function Quiz() {
 
   useEffect(() => {
     const ctl = new AbortController();
-    setPool({ status: 'loading', pages: [], extra: [] });
-    loadPages(ctl.signal, entries.current)
-      .then(({ pages, extra }) => setPool({ status: 'ready', pages, extra }))
-      .catch((err) => !ctl.signal.aborted && setPool({ status: 'error', pages: [], extra: [], message: err.message }));
+    setPool({ status: 'loading', pages: [], extra: [], done: false });
+    streamPages(ctl.signal, entries.current, (u) => u.pages.length && setPool({ status: 'ready', ...u })).catch(
+      (err) => !ctl.signal.aborted && setPool((p) => (p.status === 'ready' ? p : { status: 'error', pages: [], extra: [], done: true, message: err.message })),
+    );
     return () => ctl.abort();
   }, [reload]); // starts on the intro screen, so the shows are ready by the time someone taps Begin
 
@@ -365,7 +408,7 @@ export default function Quiz() {
                 <li key={i} className={i === step ? 'now' : i < step ? 'done' : ''} />
               ))}
             </ol>
-            <p className="quiz-step" role="status">Page {step + 1} of {pool.pages.length}</p>
+            <p className="quiz-step" role="status">Page {step + 1} of {pool.pages.length}{pool.done ? '' : '+'}</p>
             <h1 className="display qz-prompt">{PROMPTS[Math.min(step, PROMPTS.length - 1)]}</h1>
           </header>
           <ul className="quiz-grid" key={step}>
@@ -384,7 +427,11 @@ export default function Quiz() {
               <ArrowLeft size={18} aria-hidden="true" />
             </button>
             <span className="qz-count"><Heart size={14} fill="currentColor" aria-hidden="true" /> {picked.size} picked</span>
-            {last ? (
+            {last && !pool.done ? (
+              <button type="button" className="qz-go small" disabled>
+                Loading more...
+              </button>
+            ) : last ? (
               <button type="button" className="qz-go small" disabled={picked.size < MIN_PICKS} onClick={() => setOutcome(scorePicks(picks))}>
                 {picked.size < MIN_PICKS ? `Pick ${MIN_PICKS - picked.size} more` : <><Sparkles size={16} aria-hidden="true" /> Reveal my mood</>}
               </button>

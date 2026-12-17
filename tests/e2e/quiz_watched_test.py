@@ -8,11 +8,13 @@ H2 = {"access-control-allow-origin": "*"}
 
 def mid(t): return 90000 + abs(hash(t)) % 900000
 
+LOOKUPS = []
 def anilist(route):
     if route.request.method == "OPTIONS":
         route.fulfill(status=204, headers={"access-control-allow-origin": "*", "access-control-allow-headers": "content-type,accept", "access-control-allow-methods": "POST"}); return
     body = json.loads(route.request.post_data); data = {}
     if "search:" in body["query"]:
+        LOOKUPS.append(len(body["variables"]))
         for k, t in body["variables"].items():
             data["m" + k[1:]] = {"media": [{"id": mid(t), "idMal": mid(t), "title": {"english": t}, "synonyms": [], "coverImage": {"large": ""}, "genres": ["Drama", "Slice of Life"], "tags": [], "format": "TV", "seasonYear": 2015, "averageScore": 80, "description": "x"}]}
     elif "relations" in body["query"]:
@@ -22,7 +24,8 @@ def anilist(route):
 def run(pg):
     pg.goto(BASE + "#/quiz"); pg.reload(); pg.wait_for_selector(".qz-title")
     pg.get_by_role("button", name="Begin the quiz").click(force=True); pg.wait_for_selector(".quiz-tile")
-    total = int(pg.locator(".quiz-step").text_content().split(" of ")[1])
+    pg.wait_for_function("!document.querySelector('.quiz-step').textContent.includes('+')", timeout=60000)
+    total = int(re.search(r"of (\d+)", pg.locator(".quiz-step").text_content()).group(1))
     for step in range(total):
         if step < 2:
             for i in range(3): pg.locator(".quiz-tile").nth(i).click()
@@ -44,7 +47,9 @@ with sync_playwright() as p:
     pg.locator(".avatar-btn").click(); pg.get_by_role("menuitem", name="Log in or sign up").click()
     pg.get_by_label("Email").fill("tex@example.com"); pg.get_by_label("Password").fill("secret1"); pg.locator(".modal button[type=submit]").click()
     pg.wait_for_selector(".modal", state="detached"); pg.wait_for_timeout(1500)
+    first = len(LOOKUPS); check(first > 0, "first visit looks the shows up (%d requests)" % first)
     out = run(pg)
+    check(len(LOOKUPS) - first < first, "second visit reuses saved shows (%d new lookups vs %d the first time)" % (len(LOOKUPS) - first, first))
     check(len(out) > 0 and not any(str(i) in WATCHED for i in out), "signed in: no watchlist shows suggested %s" % out)
     check(not errs, "no errors %s" % errs); b.close()
 print("\nALL PASS" if not problems else "\nFAILED %d" % len(problems)); sys.exit(1 if problems else 0)
