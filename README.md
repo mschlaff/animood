@@ -101,6 +101,11 @@ For local dev put the same two values in `.env.local`.
 - Jikan occasionally returns errors when MyAnimeList is slow or down; the app shows a friendly retry message.
 - Recommendations come from genre/theme heuristics plus the simple taste model above (genre preferences, not a deep personalised model). Ratings live only in the browser you use.
 
+## Roadmap
+
+- Custom themes saved in user profile
+- Fix truly niche and hidden gem status - looks like recommendations are broken
+
 ## Credits
 
 Anime metadata and images © MyAnimeList and their respective rights holders, served through the unofficial [Jikan API](https://jikan.moe). animood is not affiliated with MyAnimeList.
