@@ -1,7 +1,7 @@
 // "Discover your anime mood": score the shows someone picked against every mood, blend the top two into a one-of-a-kind
 // "aura" (64 combinations), and draw a shareable story card.
 import { MOODS, MOOD_BY_ID, moodFit } from './moods.js';
-import { seriesKey } from './taste.js';
+import { sameSeries, seriesKey } from './taste.js';
 
 export const MIN_PICKS = 3;
 
@@ -304,15 +304,27 @@ export function canvasBlob(canvas) {
 // Titles that are clearly a later season, part or side story. The quiz only offers the first entry of a series.
 const SEQUEL = /\b(?:season|cour|part|series)\s*\d+\b|\b\d+(?:st|nd|rd|th)\s+(?:season|cour)\b|\b(?:final|last|new|second|third)\s+(?:season|chapter)\b|\s(?:ii|iii|iv|vi|vii|viii|ix)$|\s[2-9]$|\b(?:ova|oad|special|specials|recap)\b/i;
 
+// Never offered, in the quiz or as a suggestion.
+const BLOCKED = /dragon\s?ball|naruto|boruto|one\s?piece|bleach|gintama|\u9280\u9B42|\u30C9\u30E9\u30B4\u30F3\u30DC\u30FC\u30EB|\u30CA\u30EB\u30C8|\u30EF\u30F3\u30D4\u30FC\u30B9|\u30D6\u30EA\u30FC\u30C1/i;
+export const isBlocked = (a) => BLOCKED.test(`${a.title ?? ''} ${a.japaneseTitle ?? ''}`);
+
+/** True when `a` is the same series as something already in `taken` (a list of series keys). */
+export const isTaken = (taken, a) => {
+  const k = seriesKey(a.title);
+  return taken.some((t) => sameSeries(t, k));
+};
+
 /** Pick the first season / first movie of every series, one entry per series, keeping the order given. */
 export function firstEntries(items) {
-  const best = new Map();
+  const best = [];
   items.forEach((a) => {
     const k = seriesKey(a.title);
-    if (!k || SEQUEL.test(a.title) || (a.type && !['TV', 'Movie', 'ONA'].includes(a.type))) return;
-    const cur = best.get(k);
-    const earlier = (a.year ?? 9999) < (cur?.year ?? 9999) || ((a.year ?? 9999) === (cur?.year ?? 9999) && a.type === 'TV' && cur?.type !== 'TV');
-    if (!cur || earlier) best.set(k, a);
+    if (!k || isBlocked(a) || SEQUEL.test(a.title) || (a.type && !['TV', 'Movie', 'ONA'].includes(a.type))) return;
+    const slot = best.find((b) => sameSeries(b.k, k));
+    if (!slot) return best.push({ k, a });
+    const earlier = (a.year ?? 9999) < (slot.a.year ?? 9999) || ((a.year ?? 9999) === (slot.a.year ?? 9999) && a.type === 'TV' && slot.a.type !== 'TV');
+    if (earlier) Object.assign(slot, { k, a });
   });
-  return items.filter((a) => best.get(seriesKey(a.title)) === a);
+  const kept = new Set(best.map((b) => b.a));
+  return items.filter((a) => kept.has(a));
 }

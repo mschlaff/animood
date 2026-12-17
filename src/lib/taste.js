@@ -59,7 +59,7 @@ export function seriesKey(title) {
 const hasCjk = (s) => /[^\x00-\x7f]/.test(s);
 const longEnough = (k) => (hasCjk(k) ? k.length >= 2 : k.length >= 5 || k.includes(' '));
 
-function sameSeries(a, b) {
+export function sameSeries(a, b) {
   if (!a || !b) return false;
   if (a === b) return true;
   const [short, long] = a.length <= b.length ? [a, b] : [b, a];

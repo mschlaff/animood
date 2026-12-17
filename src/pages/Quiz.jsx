@@ -5,7 +5,7 @@ import { MOOD_BY_ID, rankByMood } from '../lib/moods.js';
 import { getBasicsForMalIds, getGenresForMalIds, getTopAnime, recommendForMoods } from '../lib/api.js';
 import { useMal } from '../lib/storage.js';
 import { seriesKey } from '../lib/taste.js';
-import { MIN_PICKS, auraFor, canvasBlob, drawCard, firstEntries, scorePicks } from '../lib/quiz.js';
+import { MIN_PICKS, auraFor, canvasBlob, drawCard, firstEntries, isBlocked, isTaken, scorePicks } from '../lib/quiz.js';
 import { Cover, ErrorBubble } from '../components/ui.jsx';
 
 const PAGE_SHOWS = 15; // 5 rows of 3 on a phone, 3 rows of 5 on a desktop
@@ -58,15 +58,15 @@ async function loadPages(signal, entries) {
     loadMine(entries, signal),
   ]);
   if (runs.every((r) => r.status === 'rejected') && !mine.length) throw runs[0].reason;
-  const taken = new Set(mine.map((a) => seriesKey(a.title)));
+  const taken = mine.map((a) => seriesKey(a.title));
   const lists = runs.filter((r) => r.status === 'fulfilled').map((r) => firstEntries(r.value));
   const others = [];
   for (let i = 0; lists.some((l) => i < l.length); i++) {
     // one show from each source in turn, so every page mixes different feelings
     lists.forEach((l) => {
       const a = l[i];
-      if (!a || taken.has(seriesKey(a.title))) return;
-      taken.add(seriesKey(a.title));
+      if (!a || isTaken(taken, a)) return;
+      taken.push(seriesKey(a.title));
       others.push(a);
     });
   }
@@ -171,11 +171,16 @@ function Result({ picks, outcome, onRetake }) {
 
   useEffect(() => {
     const ctl = new AbortController();
-    const have = new Set(picks.map((p) => seriesKey(p.title)));
+    const have = picks.map((p) => seriesKey(p.title));
     recommendForMoods(second ? [top, second] : [top], 1, ctl.signal, 'popular', 24)
       .then((r) => {
-        const list = r.filter((a) => !have.has(seriesKey(a.title)));
-        setSuggestions(rankByMood(list, [top]).slice(0, 4));
+        const ranked = rankByMood(
+          r.filter((a) => !isBlocked(a) && !isTaken(have, a)),
+          [top],
+        );
+        const out = [];
+        ranked.forEach((a) => !isTaken(out.map((o) => seriesKey(o.title)), a) && out.push(a)); // no two suggestions from one series
+        setSuggestions(out.slice(0, 4));
       })
       .catch(() => !ctl.signal.aborted && setSuggestions([]));
     return () => ctl.abort();
