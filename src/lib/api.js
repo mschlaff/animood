@@ -372,6 +372,26 @@ const ANILIST_TIER = {
   niche: { sort: ['SCORE_DESC'], popMin: 300, popMax: 8000, minScore: 66, relaxedScore: 60 },
 };
 
+// Small bands often hold too few matches (a mood plus a tight audience size). On the first page, a thin result loosens the
+// band a step at a time (bigger audience range, slightly lower score) instead of showing a near-empty page.
+const MIN_RESULTS = 8;
+const widened = (t, step) => ({
+  ...t,
+  popMin: Math.floor(t.popMin / (1 + step * 2)),
+  popMax: t.popMax == null ? null : Math.round(t.popMax * (1 + step * 1.5)),
+  minScore: t.minScore - 4 * step,
+  relaxedScore: t.relaxedScore - 4 * step,
+});
+async function widenUntilEnough(run, tier, page) {
+  let best = [];
+  for (let step = 0; step <= (tier === 'popular' || page > 1 ? 0 : 2); step++) {
+    const items = await run(step);
+    if (items.length > best.length) best = items;
+    if (items.length >= MIN_RESULTS) break;
+  }
+  return best;
+}
+
 const MEDIA_FIELDS = `
   id idMal title { romaji english native } coverImage { extraLarge large }
   averageScore popularity episodes seasonYear status format description(asHtml: false)
@@ -496,13 +516,19 @@ function anilist() {
   return {
     name: 'AniList',
     async top(tier, page, signal, size = PAGE_SIZE) {
-      const t = ANILIST_TIER[tier];
-      return dedupe(
-        await list({ page, perPage: size, sort: t.sort, minScore: t.minScore + 5, popMin: t.popMin, popMax: t.popMax }, signal),
+      return widenUntilEnough(
+        async (step) => {
+          const t = widened(ANILIST_TIER[tier], step);
+          return dedupe(await list({ page, perPage: size, sort: t.sort, minScore: t.minScore + 5, popMin: t.popMin, popMax: t.popMax }, signal));
+        },
+        tier,
+        page,
       );
     },
     async byMoods(moods, tier, page, signal, size = PAGE_SIZE) {
-      const t = ANILIST_TIER[tier];
+      return widenUntilEnough((step) => this.byMoodsIn(moods, tier, page, signal, size, widened(ANILIST_TIER[tier], step)), tier, page);
+    },
+    async byMoodsIn(moods, tier, page, signal, size, t) {
       const all = [];
       for (const mood of moods) {
         const target = Math.ceil(size / moods.length);

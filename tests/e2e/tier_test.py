@@ -60,6 +60,7 @@ def tenrai(route):
 
 # --- AniList mock: multi genre/tag combos empty; honours popularity range -------------------
 al_vars = []
+thin = {"on": False}  # when on, the tight niche band holds only 2 shows
 
 def anilist(route):
     req = route.request
@@ -73,7 +74,7 @@ def anilist(route):
     if n <= 1:
         lo = v.get("popMin") or 0
         hi = v.get("popMax") or 2_000_000
-        for i in range(12):
+        for i in range(2 if thin["on"] and hi <= 8000 else 12):
             pop = int(lo + (hi - lo) * (i + 1) / 13)
             media.append({"id": 50000 + len(al_vars) * 100 + i, "idMal": 70000 + len(al_vars) * 100 + i,
                           "title": {"english": "AL-%d-%d" % (len(al_vars), i)}, "coverImage": {}, "averageScore": 70 + i,
@@ -168,6 +169,23 @@ with sync_playwright() as p:
         check(len(counts) >= 3 and all(lo <= c <= hi for c in counts), "AniList down, real-looking MAL: %s has cards in %d-%d %s" % (label, lo, hi, counts[:6]))
         ctx.close()
         real_curve["on"] = False
+
+    # ---- Scenario D: the niche band is nearly empty: it loosens until a page is full ----
+    thin["on"] = True
+    ctx = b.new_context(viewport={"width": 1180, "height": 900})
+    pg = ctx.new_page()
+    pg.route("**/fonts.*/**", lambda r: r.abort())
+    pg.route("**/api.tenrai.org/**", tenrai)
+    pg.route("**/graphql.anilist.co/**", anilist)
+    pg.goto(BASE)
+    pg.wait_for_selector("a.card-link", timeout=20000)
+    pg.get_by_role("radio", name="Truly niche").click()
+    pg.wait_for_selector(".section-title:has-text(\"Today's niche finds\")", timeout=30000)
+    pg.wait_for_timeout(250); pg.wait_for_function("document.querySelectorAll('.skeleton').length === 0 && document.querySelectorAll('a.card-link').length > 0", timeout=60000)
+    n = pg.locator("a.card-link").count()
+    check(n >= 8, "Thin niche band loosens to a full page (%d cards)" % n)
+    ctx.close()
+    thin["on"] = False
 
     # ---- Mobile layout of the toggle ----
     m = b.new_context(viewport={"width": 360, "height": 780}, device_scale_factor=2)
