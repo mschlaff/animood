@@ -269,7 +269,7 @@ function Result({ picks, pool, outcome, onRetake }) {
 
   useEffect(() => {
     if (!suggestions || !canvasRef.current) return;
-    const three = suggestions.slice(0, 3).map((s) => ({ title: s.title, image: s.image }));
+    const three = suggestions.slice(0, 8).map((s) => ({ title: s.title, image: s.image }));
     drawCard(canvasRef.current, { top, second, meters, suggestions: three }).then(() => setImg(canvasRef.current.toDataURL('image/png')));
   }, [suggestions, top, second, meters]);
 
@@ -449,7 +449,7 @@ export default function Quiz() {
                 Loading more...
               </button>
             ) : last ? (
-              <button type="button" className="qz-go small" disabled={picked.size < MIN_PICKS} onClick={() => setOutcome(scorePicks(picks))}>
+              <button type="button" className="qz-go small" disabled={picked.size < MIN_PICKS} onClick={() => setOutcome(scorePicks(picks, everything))}>
                 {picked.size < MIN_PICKS ? `Pick ${MIN_PICKS - picked.size} more` : <><Sparkles size={16} aria-hidden="true" /> Reveal my mood</>}
               </button>
             ) : (

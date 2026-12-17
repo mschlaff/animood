@@ -54,3 +54,12 @@ assert.deepEqual(firstEntries(initialD).map((a) => a.title), ['Initial D First S
 assert.deepEqual(firstEntries([t('Sword Art Online', 2012), t('Sword Art Online Alternative: Gun Gale Online', 2018), t('Cowboy Bebop', 1998)]).map((a) => a.title), ['Sword Art Online', 'Cowboy Bebop']);
 for (const x of ['Interstella5555: The 5tory of The 5ecret 5tar 5ystem', 'Interstella 5555', 'Ga-Rei: Zero', 'Ga-Rei Zero', 'Orb: On the Movements of the Earth']) assert.equal(isBlocked({ title: x }), true, x);
 console.log('stages ok');
+
+// With a pool to compare against, different tastes give different moods (it used to land on the same two or three).
+{
+  const mk = (genres, year = 2018) => ({ genres, tags: [], synopsis: '', year });
+  const kinds = { energetic: ['Sports', 'Action'], intense: ['Psychological', 'Thriller'], calm: ['Iyashikei', 'Slice of Life'], melancholy: ['Tragedy', 'Drama'], hopeful: ['Adventure', 'Fantasy'], romance: ['Romance', 'Comedy'] };
+  const pool = Object.values(kinds).flatMap((g) => Array.from({ length: 6 }, () => mk(g)));
+  const tops = new Set(Object.values(kinds).map((g) => scorePicks([mk(g), mk(g), mk(g)], pool).top));
+  assert.ok(tops.size >= 5, `expected 5+ different moods, got ${[...tops]}`);
+}

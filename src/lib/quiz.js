@@ -73,12 +73,26 @@ export function auraFor(top, second) {
   };
 }
 
-/** Total mood fit of the picked shows. Returns { top, second, meters } (meters: the three strongest moods as 0 to 99). */
-export function scorePicks(picks) {
-  const scores = MOODS.map((m) => ({ id: m.id, score: picks.reduce((sum, a) => sum + moodFit(a, [m.id]).fit, 0) }));
+const stats = new WeakMap(); // pool -> per-mood { mean, sd } of mood fit, so a mood that scores high on everything does not win every time
+function poolStats(pool) {
+  if (!stats.has(pool)) {
+    stats.set(pool, MOODS.map((m) => {
+      const f = pool.map((a) => moodFit(a, [m.id]).fit);
+      const mean = f.reduce((x, y) => x + y, 0) / Math.max(f.length, 1);
+      const sd = Math.sqrt(f.reduce((x, y) => x + (y - mean) ** 2, 0) / Math.max(f.length, 1));
+      return { mean, sd: sd || 1 };
+    }));
+  }
+  return stats.get(pool);
+}
+
+/** How far the picked shows lean toward each mood compared with the average show. Returns { top, second, meters } (meters: the three strongest moods as 0 to 99). */
+export function scorePicks(picks, pool = []) {
+  const st = pool.length >= 10 ? poolStats(pool) : MOODS.map(() => ({ mean: 0, sd: 1 }));
+  const scores = MOODS.map((m, i) => ({ id: m.id, score: picks.reduce((sum, a) => sum + (moodFit(a, [m.id]).fit - st[i].mean) / st[i].sd, 0) }));
   const ranked = [...scores].sort((a, b) => b.score - a.score); // stable: ties keep MOODS order
   const [first, next] = ranked;
-  const top = first.score > 0 ? first.id : 'dreamy'; // nothing matched at all: the gentle default
+  const top = first.score > 0 ? first.id : 'dreamy'; // nothing stood out at all: the gentle default
   const max = Math.max(first.score, 1);
   return {
     top,
@@ -148,7 +162,7 @@ function sticker(ctx, text, x, y) {
 }
 
 /** Draw the story-sized card on a canvas. Covers are optional and only drawn when their host allows CORS. */
-export async function drawCard(canvas, { top, second, meters, suggestions }) {
+export async function drawCard(canvas, { top, second, meters, suggestions: candidates }) {
   try {
     await Promise.all([document.fonts.load('800 100px "Baloo 2"'), document.fonts.load('600 40px "Quicksand"')]);
   } catch {
@@ -162,7 +176,11 @@ export async function drawCard(canvas, { top, second, meters, suggestions }) {
   const ctx = canvas.getContext('2d');
   const display = '"Baloo 2", "Quicksand", system-ui, sans-serif';
   const body = '"Quicksand", system-ui, sans-serif';
-  const covers = await Promise.all(suggestions.map((x) => loadImage(x.image)));
+  // Try more shows than the card holds, and put the ones whose cover loaded first, so the card shows covers whenever any can load.
+  const loaded = await Promise.all(candidates.map(async (x) => ({ x, img: await loadImage(x.image) })));
+  const chosen = [...loaded.filter((l) => l.img), ...loaded.filter((l) => !l.img)].slice(0, 3);
+  const suggestions = chosen.map((l) => l.x);
+  const covers = chosen.map((l) => l.img);
 
   const bg = ctx.createLinearGradient(0, 0, 0, H);
   bg.addColorStop(0, c1);
@@ -310,14 +328,22 @@ export async function drawCard(canvas, { top, second, meters, suggestions }) {
 const loadOne = (url) =>
   new Promise((resolve) => {
     const img = new Image();
+    const timer = setTimeout(() => resolve(null), 9000); // a hung host must not hold the card back
     img.crossOrigin = 'anonymous';
-    img.onload = () => resolve(img);
-    img.onerror = () => resolve(null);
+    img.referrerPolicy = 'no-referrer';
+    img.onload = () => (clearTimeout(timer), resolve(img));
+    img.onerror = () => (clearTimeout(timer), resolve(null));
     img.src = url;
   });
+const proxied = (host, src) => `https://${host}/?url=${encodeURIComponent(src)}&w=360&h=540&fit=cover&output=jpg`;
 async function loadImage(src) {
   if (!src) return null;
-  return (await loadOne(src)) ?? (await loadOne(`https://images.weserv.nl/?url=${encodeURIComponent(src)}&w=360&h=540&fit=cover&output=jpg`));
+  // direct, then the proxy on two different hostnames (if one is blocked by a network or extension, the other often isn't)
+  for (const url of [src, proxied('images.weserv.nl', src), proxied('wsrv.nl', src)]) {
+    const img = await loadOne(url);
+    if (img) return img;
+  }
+  return null;
 }
 
 export function canvasBlob(canvas) {
