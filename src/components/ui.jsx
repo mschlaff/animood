@@ -221,7 +221,6 @@ export function Mascot({ clouds = false, className = '' }) {
 export function ErrorBubble({ message, onRetry }) {
   return (
     <div className="state">
-      <Mascot className="mascot-state" />
       <CloudBubble>
         The sky got a bit cloudy and I couldn't reach the anime database{message ? ` (${message})` : ''}. Give it a moment and
         try again.
