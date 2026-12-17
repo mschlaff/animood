@@ -20,6 +20,7 @@ T_THEMES = [(63, "Iyashikei"), (19, "Music"), (40, "Psychological")]
 MEMBER_SPREAD = [900000, 400000, 200000, 120000, 60000, 30000, 18000, 9000, 4000, 1500]
 
 tenrai_calls = []
+real_curve = {"on": False}  # when on, /anime sorted by members follows a rank curve like the real site
 
 def t_anime(i, genre_id, members):
     return {"mal_id": genre_id * 1000 + i, "title": "T-%d-%d" % (genre_id, i), "score": 7.0 + (i % 20) / 10,
@@ -38,7 +39,15 @@ def tenrai(route):
         body = {"data": [t_anime(i, 99, MEMBER_SPREAD[i % 10]) for i in range(12)], "pagination": {"has_next_page": True}}
     elif path == "/anime":
         g = q.get("genres", "")
-        if "," in g:
+        if real_curve["on"] and q.get("order_by") == "members":
+            page = int(q.get("page", 1))
+            data = []
+            for i in range(25):
+                r = (page - 1) * 25 + i + 1
+                m = int(4e9 / r ** 1.5)
+                data.append({"mal_id": 800000 + r, "title": "R-%d" % r, "score": 7.5, "members": m, "genres": [{"name": "G"}], "images": {}, "synopsis": "s"})
+            body = {"data": data, "pagination": {"has_next_page": True}}
+        elif "," in g:
             body = {"data": [], "pagination": {"has_next_page": False}}   # strict combos come back empty
         else:
             gid = int(g)
@@ -141,6 +150,24 @@ with sync_playwright() as p:
         counts = [fans_to_int(t) for t in pg.locator(".fans").all_inner_texts()]
         check(counts and all(15000 <= c <= 250000 for c in counts), "AniList down: %s gems via Tenrai in 15K-250K band %s" % (mood, sorted(set(counts))))
     ctx.close()
+
+    # ---- Scenario C: AniList down, members curve puts the start page too popular: niche and gem still find their band ----
+    for label, word, lo, hi in [("Truly niche", "niche finds", 500, 30000), ("Hidden gem", "hidden gems", 15000, 250000)]:
+        real_curve["on"] = True
+        ctx = b.new_context(viewport={"width": 1180, "height": 900})
+        pg = ctx.new_page()
+        pg.route("**/fonts.*/**", lambda r: r.abort())
+        pg.route("**/api.tenrai.org/**", tenrai)
+        pg.route("**/graphql.anilist.co/**", lambda r: r.abort("failed"))
+        pg.goto(BASE)
+        pg.wait_for_selector("a.card-link", timeout=20000)
+        pg.get_by_role("radio", name=label).click()
+        pg.wait_for_selector(".section-title:has-text(\"Today's %s\")" % word, timeout=30000)
+        pg.wait_for_timeout(250); pg.wait_for_function("document.querySelectorAll('.skeleton').length === 0 && (document.querySelectorAll('a.card-link').length > 0 || document.querySelector('section[aria-live] .state'))", timeout=60000)
+        counts = [fans_to_int(t) for t in pg.locator(".fans").all_inner_texts()]
+        check(len(counts) >= 3 and all(lo <= c <= hi for c in counts), "AniList down, real-looking MAL: %s has cards in %d-%d %s" % (label, lo, hi, counts[:6]))
+        ctx.close()
+        real_curve["on"] = False
 
     # ---- Mobile layout of the toggle ----
     m = b.new_context(viewport={"width": 360, "height": 780}, device_scale_factor=2)

@@ -189,6 +189,9 @@ const MAL_GENRE_IDS = {
   suspense: 41, iyashikei: 63,
 };
 
+// Where to start looking in the members-sorted list for each tier (25 shows a page), then adjusted by what comes back.
+const START_PAGE = { gem: 16, niche: 60 };
+
 // MyAnimeList member-count bands for each tier.
 const MAL_MEMBERS = {
   popular: { min: 150000, max: Infinity },
@@ -270,14 +273,28 @@ function jikanCompatible(name, base) {
       const res = await get('/anime', { ...base, order_by: 'members', sort: 'desc', page }, { signal });
       return recommendable((res.data ?? []).map(normalize));
     }
-    // Two pages of score-ordered results give the band filter enough to work with.
-    const out = [];
-    for (const p of [page * 2 - 1, page * 2]) {
-      const res = await get('/anime', { ...base, order_by: 'score', sort: 'desc', page: p }, { signal });
-      out.push(...recommendable((res.data ?? []).map(normalize)).filter((a) => a.fans == null || (a.fans >= band.min && a.fans <= band.max)));
-      if (!res.pagination?.has_next_page) break;
+    // MyAnimeList can't filter by audience size, so list by members (biggest first) and walk to the page where the band sits:
+    // look at who is on the page, then jump deeper if they are all too popular or back if they are all too small.
+    let at = START_PAGE[tier] + (page - 1) * 2;
+    for (let probe = 0; probe < 4; probe++) {
+      const out = [];
+      let first = null;
+      let last = null;
+      for (const p of [at, at + 1]) {
+        const res = await get('/anime', { ...base, order_by: 'members', sort: 'desc', page: p }, { signal });
+        const items = recommendable((res.data ?? []).map(normalize));
+        const fans = (res.data ?? []).map((x) => x.members).filter((n) => n != null);
+        if (fans.length) (first ??= fans[0]), (last = fans[fans.length - 1]);
+        out.push(...items.filter((a) => a.fans == null || (a.fans >= band.min && a.fans <= band.max)));
+        if (!res.pagination?.has_next_page) break;
+      }
+      if (out.length >= 5 || probe === 3) return out;
+      if (first == null) at = Math.max(1, Math.floor(at / 2)); // ran off the end of a genre's list: come back
+      else if (last > band.max) at += Math.max(at, 8); // everything still too popular
+      else if (first < band.min) at = Math.max(1, Math.floor(at / 2)); // already too small
+      else return out;
     }
-    return out;
+    return [];
   }
 
   return {
@@ -612,21 +629,27 @@ const ORDER = {
 
 // Providers that were unreachable this session are skipped until the tab is reloaded.
 const dead = new Set();
+// A provider that failed is skipped for a few minutes, not for the whole tab session (a blip must not switch it off for good).
+const DEAD_MS = 3 * 60 * 1000;
+const deadAt = new Map();
 try {
-  JSON.parse(sessionStorage.getItem(DEAD_KEY) ?? '[]').forEach((n) => dead.add(n));
+  const saved = JSON.parse(sessionStorage.getItem(DEAD_KEY) ?? '{}');
+  Object.entries(Array.isArray(saved) ? {} : saved).forEach(([n, t]) => Date.now() - t < DEAD_MS && (dead.add(n), deadAt.set(n, t)));
 } catch {
   /* ignore */
 }
 function markDead(provider) {
   dead.add(provider.name);
+  deadAt.set(provider.name, Date.now());
+  setTimeout(() => dead.delete(provider.name), DEAD_MS);
   try {
-    sessionStorage.setItem(DEAD_KEY, JSON.stringify([...dead]));
+    sessionStorage.setItem(DEAD_KEY, JSON.stringify(Object.fromEntries(deadAt)));
   } catch {
     /* ignore */
   }
 }
 
-const unreachable = (err) => err instanceof TypeError || (err.status && (err.status >= 500 || err.status === 403));
+const unreachable = (err) => err instanceof TypeError || (err.status && (err.status >= 500 || err.status === 403 || err.status === 429));
 
 /**
  * Try providers in order. An unreachable provider is skipped for the rest of the session;
