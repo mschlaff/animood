@@ -96,6 +96,15 @@ async function loadPages(signal, entries) {
   const head = flat.slice(0, room + 60);
   const rel = await getRelationsForMalIds(head.map((a) => a.id).filter((id) => Number.isInteger(id)), signal);
   flat = [...firstOfFranchise(head, rel), ...flat.slice(head.length)];
+  // Your named favorites always make the cut: swap any that fell past the last page into the end of it.
+  const pin = new Set(pinned.map((a) => a.id));
+  const kept = flat.slice(0, room);
+  const rest = flat.slice(room);
+  rest.filter((a) => pin.has(a.id)).forEach((a) => {
+    const i = kept.findLastIndex((x) => !pin.has(x.id));
+    if (i >= 0) kept[i] = a;
+  });
+  flat = [...kept, ...rest.filter((a) => !pin.has(a.id))];
   const pages = [];
   for (let i = 0; i + PAGE_SHOWS <= flat.length && pages.length < MAX_PAGES; i += PAGE_SHOWS) pages.push(flat.slice(i, i + PAGE_SHOWS)); // full pages only
   if (!pages.length && flat.length) pages.push(flat); // too few shows to fill a page
