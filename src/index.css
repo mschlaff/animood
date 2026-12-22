@@ -2319,3 +2319,9 @@ html { scrollbar-color: var(--tint) transparent; }
 @keyframes rise-in { from { opacity: 0; translate: 0 24px; } }
 @media (prefers-reduced-motion: reduce) { .home:not(.is-landing) > * { animation: none; } }
 @media (max-height: 700px) { .is-landing .chat { padding-top: 4vh; gap: 16px; } }
+
+/* the 8 home moods always fill their rows: 4 + 4, or pairs on a phone */
+.chat > .chips { display: grid; grid-template-columns: repeat(2, 1fr); width: 100%; max-width: 520px; padding: 0; }
+.chat > .chips .chip { justify-content: center; text-align: center; }
+.is-landing .chat { gap: 20px; }
+@media (min-width: 560px) { .chat > .chips { grid-template-columns: repeat(4, 1fr); } }

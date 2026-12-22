@@ -25,6 +25,11 @@ with sync_playwright() as p:
         y0 = top(pg); limit = h - (90 if w < 760 else 0)
         check(h * 0.45 < y0 and y0 + 50 < limit, "%s: text box sits mid to low and is visible (%d of %d)" % (name, y0, h))
         check(pg.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "%s: no horizontal overflow" % name)
+        rows = pg.evaluate("Object.values([...document.querySelectorAll('.chat .chip')].reduce((r, c) => { const y = Math.round(c.getBoundingClientRect().top / 10); r[y] = (r[y] || 0) + 1; return r; }, {}))")
+        check(sum(rows) == 8 and len(set(rows)) == 1, "%s: every row of moods is full %s" % (name, rows))
+        check(pg.locator(".chat > .cloud").first.inner_text().split("\n") == ["How's your heart", "feeling today?"], "%s: the question splits evenly" % name)
+        link = pg.locator(".just-browse").bounding_box()
+        check(link["y"] + link["height"] < (h - 82 if w < 760 else h), "%s: nothing hides behind the nav bar" % name)
         shot(pg, "landing-%s.png" % name)
 
         pg.fill("#mood-input", "tired and a bit lonely"); pg.keyboard.press("Enter")

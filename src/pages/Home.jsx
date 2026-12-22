@@ -317,7 +317,7 @@ export default function Home() {
     <div className={`home ${open ? '' : 'is-landing'}`}>
       <Mascot className="mascot-home" />
       <section className="chat" aria-label="Mood check-in" ref={chatRef}>
-        <CloudBubble>How's your heart feeling today?</CloudBubble>
+        <CloudBubble>How's your heart {!open && <br />}feeling today?</CloudBubble>
         <MoodChips selected={chipMood ?? moodIds} onSelect={pickChip} />
         <CloudInput value={draft} onChange={setDraft} onSubmit={submitDraft} placeholder="or describe how you feel..." />
         {!open && (
