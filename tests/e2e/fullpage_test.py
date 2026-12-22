@@ -18,8 +18,10 @@ with sync_playwright() as p:
     pg.route("**/fonts.*/**", lambda r: r.abort()); pg.route("**/api.tenrai.org/**", tenrai); pg.route("**/graphql.anilist.co/**", lambda r: r.abort("failed"))
     pg.goto(BASE + "#/?browse=1")
     for tier in ["Popular", "Hidden gem"]:
+        old = pg.locator("a.card-link").first.get_attribute("href") if pg.locator("a.card-link").count() else ""
         pg.get_by_role("radio", name=tier).click()
-        try: pg.wait_for_function("document.querySelectorAll('a.card-link').length === 12", timeout=40000)
+        # the previous tier's 12 cards can linger for a frame, so wait for different ones
+        try: pg.wait_for_function("old => { const c = document.querySelectorAll('a.card-link'); return c.length === 12 && c[0].getAttribute('href') !== old; }", arg=old if tier != "Popular" else "", timeout=40000)
         except Exception: pass
         n = pg.locator("a.card-link").count()
         check(n == 12, "%s: a page is full even when most of the list is sequels (%d cards)" % (tier, n))
