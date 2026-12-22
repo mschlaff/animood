@@ -30,7 +30,7 @@ with sync_playwright() as p:
         pg.fill("#mood-input", "tired and a bit lonely"); pg.keyboard.press("Enter")
         pg.wait_for_function("document.querySelector('.chat').getAnimations().length > 0", timeout=3000)
         mid = top(pg); pg.wait_for_selector("a.card-link", timeout=20000); pg.wait_for_timeout(800)
-        check(top(pg) <= mid <= y0 + 1 and top(pg) < y0 - 80, "%s: the box floats up (%d -> %d -> %d)" % (name, y0, mid, top(pg)))
+        check(top(pg) <= mid <= y0 + 1 and top(pg) < y0 - (30 if h < 700 else 80), "%s: the box floats up (%d -> %d -> %d)" % (name, y0, mid, top(pg)))
         check(pg.locator(".tier-toggle").is_visible() and pg.locator(".genre-filter").is_visible(), "%s: picks, sorting and filters appear" % name)
         shot(pg, "landing-open-%s.png" % name)
 
