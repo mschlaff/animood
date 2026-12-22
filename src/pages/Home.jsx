@@ -304,6 +304,12 @@ export default function Home() {
             {typedUnreadable
               ? "I couldn't quite read a mood in that — tap one of the moods above, or try words like “tired”, “restless” or “wistful”. Here are some well-loved picks meanwhile."
               : "Here's what matches that feeling"}
+            {typedUnreadable && (
+              <>
+                {' '}
+                <Link to={`/search?q=${encodeURIComponent(typed)}`}>Looking for a show called “{typed}”?</Link>
+              </>
+            )}
           </CloudBubble>
         )}
       </section>

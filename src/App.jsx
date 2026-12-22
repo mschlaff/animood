@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { cloudDiagnostic } from './lib/sync.js';
 import Account from './components/Account.jsx';
 import { Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom';
-import { Bookmark, Clock, Home as HomeIcon, Moon, Sparkles } from 'lucide-react';
+import { Bookmark, Clock, Home as HomeIcon, Moon, Search as SearchIcon, Sparkles } from 'lucide-react';
 import Home from './pages/Home.jsx';
 import Details from './pages/Details.jsx';
 import Watchlist from './pages/Watchlist.jsx';
@@ -10,6 +10,7 @@ import Timeline from './pages/Timeline.jsx';
 import Profile from './pages/Profile.jsx';
 import Quiz from './pages/Quiz.jsx';
 import Taste from './pages/Taste.jsx';
+import Search from './pages/Search.jsx';
 import { applyTheme } from './lib/theme.js';
 import { useProfile } from './lib/storage.js';
 
@@ -66,7 +67,12 @@ export default function App() {
         <nav className="nav nav-top" aria-label="Primary">
           <NavItems />
         </nav>
-        <Account />
+        <div className="top-actions">
+          <NavLink to="/search" className={({ isActive }) => `search-link ${isActive ? 'active' : ''}`} aria-label="Search by title">
+            <SearchIcon size={19} aria-hidden="true" />
+          </NavLink>
+          <Account />
+        </div>
       </header>
 
       <main className="main">
@@ -77,6 +83,7 @@ export default function App() {
           <Route path="/watchlist" element={<Watchlist />} />
           <Route path="/timeline" element={<Timeline />} />
           <Route path="/quiz" element={<Quiz />} />
+          <Route path="/search" element={<Search />} />
           <Route path="/taste" element={<Taste />} />
           <Route path="/profile" element={<Profile />} />
           <Route path="*" element={<Navigate to="/" replace />} />

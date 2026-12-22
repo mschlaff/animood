@@ -2299,3 +2299,12 @@ html { scrollbar-color: var(--tint) transparent; }
 .qz-match { display: flex; flex-direction: column; gap: 2px; align-items: center; text-align: center; margin-bottom: 14px; padding: 14px; border-radius: 20px; background: linear-gradient(135deg, #ffe3ef, #e9e2ff); color: var(--navy); }
 .qz-match strong { font-size: 34px; line-height: 1.1; }
 .qz-match em { font-style: normal; font-weight: 700; }
+
+/* title search */
+.top-actions { display: flex; align-items: center; gap: 10px; }
+.search-link { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: #fff; color: var(--navy); box-shadow: var(--shadow); }
+.search-link.active { background: var(--navy); color: #fff; }
+.search-box { margin: 0 0 20px; color: var(--navy); }
+.search-box input { font-size: 16px; } /* under 16px, iPhones zoom the page on focus */
+.search-box .icon-btn { flex: none; width: 36px; height: 36px; }
+.search-more { display: flex; justify-content: center; margin-top: 18px; }

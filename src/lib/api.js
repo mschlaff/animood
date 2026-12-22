@@ -329,6 +329,10 @@ function jikanCompatible(name, base) {
       }
       return dedupe(all).sort(byScore).slice(0, size);
     },
+    async searchTitle(q, page, signal) {
+      const res = await get('/anime', { q, sfw: true, limit: SEARCH_SIZE, page }, { signal });
+      return (res.data ?? []).map(normalize);
+    },
     async anime(id, signal) {
       const res = await get(`/anime/${id}/full`, {}, { signal, ttl: 60 * 60 * 1000 });
       if (!res?.data) throw Object.assign(new Error('not found'), { status: 404 });
@@ -405,6 +409,13 @@ query ($page: Int, $perPage: Int, $sort: [MediaSort], $genres: [String], $genres
     media(type: ANIME, isAdult: false, format_not_in: [MUSIC], sort: $sort, genre_in: $genres, genre_not_in: $genresNot,
           tag_in: $tags, averageScore_greater: $minScore, popularity_greater: $popMin,
           popularity_lesser: $popMax) {${MEDIA_FIELDS} }
+  }
+}`;
+
+const SEARCH_QUERY = `
+query ($search: String, $page: Int, $perPage: Int) {
+  Page(page: $page, perPage: $perPage) {
+    media(type: ANIME, isAdult: false, search: $search, sort: SEARCH_MATCH) {${MEDIA_FIELDS} }
   }
 }`;
 
@@ -628,6 +639,10 @@ function anilist() {
       }
       return out;
     },
+    async searchTitle(search, page, signal) {
+      const data = await gql(SEARCH_QUERY, { search, page, perPage: SEARCH_SIZE }, { signal });
+      return (data?.Page?.media ?? []).map(normalizeAniList);
+    },
     async anime(id, signal) {
       const str = String(id);
       const variables = str.startsWith('al-') ? { id: Number(str.slice(3)) } : { idMal: Number(str) };
@@ -715,6 +730,12 @@ export function recommendForMoods(moodIds, page = 1, signal, tier = 'popular', s
   const moods = moodsFor(moodIds);
   if (!moods.length) return getTopAnime(page, signal, t, size);
   return withFallback(ORDER[t], (p) => p.byMoods(moods, t, page, signal, size), signal, { emptyIsMiss: true });
+}
+
+/** Shows by name, best match first. AniList leads because it also knows alternative titles and abbreviations. */
+export const SEARCH_SIZE = 24;
+export function searchAnime(q, page = 1, signal) {
+  return withFallback([ANILIST, TENRAI], (p) => p.searchTitle(q, page, signal), signal, { emptyIsMiss: page === 1 });
 }
 
 export function getAnime(id, signal) {
