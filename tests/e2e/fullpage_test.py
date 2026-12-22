@@ -16,7 +16,7 @@ def tenrai(route):
 with sync_playwright() as p:
     b = p.chromium.launch(); pg = b.new_page(viewport={"width": 1100, "height": 900})
     pg.route("**/fonts.*/**", lambda r: r.abort()); pg.route("**/api.tenrai.org/**", tenrai); pg.route("**/graphql.anilist.co/**", lambda r: r.abort("failed"))
-    pg.goto(BASE)
+    pg.goto(BASE + "#/?browse=1")
     for tier in ["Popular", "Hidden gem"]:
         pg.get_by_role("radio", name=tier).click()
         try: pg.wait_for_function("document.querySelectorAll('a.card-link').length === 12", timeout=40000)

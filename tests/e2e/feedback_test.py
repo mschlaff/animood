@@ -62,7 +62,7 @@ with sync_playwright() as p:
     pg.route("**/fonts.*/**", lambda r: r.abort())
     pg.route("**/api.tenrai.org/**", tenrai)
     pg.route("**/graphql.anilist.co/**", lambda r: r.abort("failed"))
-    pg.goto(BASE)
+    pg.goto(BASE + "#/?browse=1")
     settle(pg)
 
     check("Fits me" in pg.inner_text("article.anime-tile"), "Cards show Fits me / Not for me buttons")
@@ -140,7 +140,7 @@ with sync_playwright() as p:
     mp.route("**/fonts.*/**", lambda r: r.abort())
     mp.route("**/api.tenrai.org/**", tenrai)
     mp.route("**/graphql.anilist.co/**", lambda r: r.abort("failed"))
-    mp.goto(BASE)
+    mp.goto(BASE + "#/?browse=1")
     settle(mp)
     t0 = titles(mp)
     card(mp, [t for t in t0 if t.startswith("Iya")][0]).get_by_role("button", name="Fits me").click()

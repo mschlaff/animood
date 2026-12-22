@@ -25,7 +25,7 @@ with sync_playwright() as p:
     b=p.chromium.launch(); pg=b.new_page(viewport={"width":1180,"height":950}); errs=[]
     pg.on("pageerror",lambda e:errs.append(str(e)))
     pg.route("**/fonts.*/**",lambda r:r.abort()); pg.route("**/graphql.anilist.co/**",lambda r:r.abort()); pg.route("**/api.tenrai.org/**",tenrai)
-    pg.goto(BASE); settle(pg)
+    pg.goto(BASE + "#/?browse=1"); pg.reload(); settle(pg)
     t=titles(pg); check(sum("Gintama" in x for x in t)==1,"baseline shows one Gintama entry, not every season: %s"%[x for x in t if "Gintama" in x])
     card=pg.locator("article.anime-tile",has=pg.locator(".card-title",has_text="Gintama°")).first
     card.get_by_role("button",name="Not for me").click(); pg.wait_for_timeout(300)
@@ -39,7 +39,7 @@ with sync_playwright() as p:
     pg.reload(); settle(pg)
     # undo: rate again via details toggles it off
     pg.goto(BASE+"#/anime/101"); pg.wait_for_selector(".rate-row")
-    pg.get_by_role("button",name="Not for me").click(); pg.goto(BASE); settle(pg)
+    pg.get_by_role("button",name="Not for me").click(); pg.goto(BASE + "#/?browse=1"); pg.reload(); settle(pg)
     check(sum("Gintama" in x for x in titles(pg))==1,"removing the rating brings the series back")
     check(not errs,"no page errors %s"%errs); b.close()
 print("\nALL PASS" if not problems else "\nFAILED %d"%len(problems)); sys.exit(1 if problems else 0)

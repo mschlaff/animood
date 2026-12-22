@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { CalendarPlus, Check, RefreshCw, Sparkles } from 'lucide-react';
 import { rankByMood, MOOD_BY_ID, matchMoodsFromText } from '../lib/moods.js';
 import { TIERS, getRelationsForMalIds, getTopAnime, recommendForMoods } from '../lib/api.js';
@@ -7,7 +7,7 @@ import { useFeedback, useMal, useMoodLog, useProfile, useWatchlist } from '../li
 import { GENRES, applyGenres } from '../lib/genres.js';
 import { surveySeeds } from '../lib/survey.js';
 import { seedsAsFeedback, seenIds } from '../lib/mal.js';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { blockedSeries, isRejected, isTuned, personalize, ratingCount, tasteSummary } from '../lib/taste.js';
 import {
   AnimeCard,
@@ -43,8 +43,8 @@ function savedTier() {
   }
 }
 
-// What you were looking at survives opening a show and coming back (and a refresh of the tab): the mood, page and genre,
-// the exact list that was on screen, and how far down you had scrolled.
+// The mood lives in the URL (?mood=cozy, ?feel=your+words, ?browse=1), so Back goes from the picks to the plain check-in screen.
+// The rest of what you were looking at (page, genre, the exact list, how far down you were) is kept here, for coming back from a show.
 const VIEW_KEY = 'animood:home-view';
 const viewCache = new Map();
 function savedView() {
@@ -66,9 +66,15 @@ async function firstOnly(items, signal) {
 }
 
 export default function Home() {
-  const [initial] = useState(savedView);
-  const [chipMood, setChipMood] = useState(initial.chipMood ?? null); // a mood id picked from the chips
-  const [typed, setTyped] = useState(initial.typed ?? null); // submitted free text
+  const [params, setParams] = useSearchParams();
+  const chipMood = MOOD_BY_ID[params.get('mood')] ? params.get('mood') : null; // a mood id picked from the chips
+  const typed = chipMood ? null : (params.get('feel') ?? '').trim().slice(0, 120) || null; // submitted free text
+  const open = Boolean(chipMood || typed || params.has('browse')); // false: just the check-in, no picks yet
+  const viewId = params.toString();
+  const [initial] = useState(() => {
+    const view = savedView();
+    return view.id === viewId ? view : {};
+  });
   const [draft, setDraft] = useState('');
   const [page, setPage] = useState(initial.page ?? 1);
   const [genre, setGenre] = useState(initial.genre ?? null); // show only this genre
@@ -123,17 +129,39 @@ export default function Home() {
   const hasSelection = Boolean(chipMood || typed);
 
   const avoidKey = avoid.join(',');
+  function rememberView(scroll) {
+    try {
+      sessionStorage.setItem(VIEW_KEY, JSON.stringify({ id: viewId, page, genre, scroll }));
+    } catch {
+      /* ignore */
+    }
+  }
   useEffect(() => {
-    const view = { chipMood, typed, page, genre, scroll: 0 };
-    sessionStorage.setItem(VIEW_KEY, JSON.stringify(view));
-    return () => {
-      try {
-        sessionStorage.setItem(VIEW_KEY, JSON.stringify({ ...view, scroll: window.scrollY }));
-      } catch {
-        /* ignore */
-      }
-    };
-  }, [chipMood, typed, page, genre]);
+    rememberView(0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewId, page, genre]);
+
+  // The check-in floats from the middle of the screen up to its place above the picks.
+  const chatRef = useRef(null);
+  const floatFrom = useRef(null);
+  useLayoutEffect(() => {
+    const from = floatFrom.current;
+    floatFrom.current = null;
+    if (!open || !from || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    window.scrollTo(0, 0);
+    const to = chatRef.current.getBoundingClientRect();
+    chatRef.current.animate([{ transform: `translate(${from.left - to.left}px, ${from.top - to.top}px)` }, { transform: 'none' }], {
+      duration: 650,
+      easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+    });
+  }, [open]);
+
+  function show(next) {
+    if (!open) floatFrom.current = chatRef.current.getBoundingClientRect();
+    setParams(next, { replace: open }); // the first pick adds a Back step, changing your mind doesn't
+    setPage(1);
+    setSaved(false);
+  }
 
   const restoreScroll = useRef(initial.scroll ?? 0);
   useEffect(() => {
@@ -145,6 +173,7 @@ export default function Home() {
   }, [result.status]);
 
   useEffect(() => {
+    if (!open) return undefined;
     const controller = new AbortController();
     const cacheKey = [selectionKey, page, tier, genre, avoidKey, filtering, mal?.importedAt, reload].join('|');
     const cached = viewCache.get(cacheKey);
@@ -201,23 +230,17 @@ export default function Home() {
       }
     })();
     return () => controller.abort();
-  }, [selectionKey, page, reload, tier, filtering, mal?.importedAt, genre, avoidKey]);
+  }, [open, selectionKey, page, reload, tier, filtering, mal?.importedAt, genre, avoidKey]);
 
   function pickChip(mood) {
-    setChipMood(mood.id);
-    setTyped(null);
-    setPage(1);
-    setSaved(false);
+    show({ mood: mood.id });
   }
 
   function submitDraft() {
     const text = draft.trim();
     if (!text) return;
-    setTyped(text);
-    setChipMood(null);
+    show({ feel: text });
     setDraft('');
-    setPage(1);
-    setSaved(false);
   }
 
   function rateAnime(anime, v) {
@@ -291,12 +314,17 @@ export default function Home() {
         : `Today's ${tierWord}`;
 
   return (
-    <div className="home">
+    <div className={`home ${open ? '' : 'is-landing'}`}>
       <Mascot className="mascot-home" />
-      <section className="chat" aria-label="Mood check-in">
+      <section className="chat" aria-label="Mood check-in" ref={chatRef}>
         <CloudBubble>How's your heart feeling today?</CloudBubble>
         <MoodChips selected={chipMood ?? moodIds} onSelect={pickChip} />
         <CloudInput value={draft} onChange={setDraft} onSubmit={submitDraft} placeholder="or describe how you feel..." />
+        {!open && (
+          <button type="button" className="btn btn-ghost btn-xs just-browse" onClick={() => show({ browse: '1' })}>
+            Not sure? Just show me something
+          </button>
+        )}
 
         {hasSelection && <UserBubble>{userText}</UserBubble>}
         {hasSelection && (
@@ -314,7 +342,7 @@ export default function Home() {
         )}
       </section>
 
-      {!profile.taste && !profile.tasteSkipped && (
+      {open && !profile.taste && !profile.tasteSkipped && (
         <section className="taste-invite" aria-label="Taste survey">
           <div>
             <h2 className="display taste-title">Make your picks yours</h2>
@@ -327,6 +355,7 @@ export default function Home() {
         </section>
       )}
 
+      {open && (
       <section aria-live="polite">
         <div className="section-bar">
           <h2 className="display section-title">{sectionTitle}</h2>
@@ -405,7 +434,7 @@ export default function Home() {
           </div>
         )}
         {result.status === 'done' && shown.length > 0 && (
-          <div className="grid">
+          <div className="grid" onClickCapture={() => rememberView(window.scrollY)}>
             {shown.map((anime) => (
               <AnimeCard
                 key={anime.id}
@@ -418,6 +447,7 @@ export default function Home() {
           </div>
         )}
       </section>
+      )}
     </div>
   );
 }

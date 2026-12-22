@@ -23,7 +23,7 @@ with sync_playwright() as p:
     pg.route("**/fonts.*/**", lambda r: r.abort())
     pg.route("**/api.tenrai.org/**", tenrai)
     pg.route("**/graphql.anilist.co/**", lambda r: r.abort("failed"))
-    pg.goto(BASE); pg.wait_for_selector("a.card-link", timeout=20000)
+    pg.goto(BASE + "#/?browse=1"); pg.wait_for_selector("a.card-link", timeout=20000)
     titles = lambda: pg.locator(".card-title, .card h3, a.card-link").all_inner_texts()
     names = lambda: pg.locator("a.card-link").evaluate_all("els => els.map(e => e.getAttribute(\"href\"))")
 

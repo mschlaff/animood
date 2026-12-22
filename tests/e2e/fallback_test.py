@@ -55,7 +55,7 @@ with sync_playwright() as p:
     tenrai_hits = []
     pg.route("**/api.tenrai.org/**", lambda r: (tenrai_hits.append(r.request.url), r.abort("failed")))
     pg.route("**/graphql.anilist.co/**", anilist)
-    pg.goto(BASE)
+    pg.goto(BASE + "#/?browse=1")
     pg.wait_for_selector("a.card-link", timeout=20000)
     check(pg.locator("a.card-link").count() == 3, "A: Today's picks load from AniList when Tenrai fails")
     check(any("Tenrai failed" in w for w in warns), "A: fallback logged a warning")
@@ -96,7 +96,7 @@ with sync_playwright() as p:
             data = {"data": []}
         r.fulfill(status=200, content_type="application/json", headers={"access-control-allow-origin": "*"}, body=json.dumps(data))
     pg.route("**/api.tenrai.org/**", tenrai)
-    pg.goto(BASE)
+    pg.goto(BASE + "#/?browse=1")
     pg.wait_for_selector("a.card-link", timeout=20000)
     check("Tenrai Top" in pg.inner_text(".grid"), "B: Tenrai used when reachable")
     check(all("relations" in q for q in al_calls), "B: AniList only asked about sequels (no lists) when Tenrai works")
@@ -108,7 +108,7 @@ with sync_playwright() as p:
     pg.route("**/fonts.*/**", lambda r: r.abort())
     pg.route("**/api.tenrai.org/**", lambda r: r.abort("failed"))
     pg.route("**/graphql.anilist.co/**", lambda r: r.abort("failed"))
-    pg.goto(BASE)
+    pg.goto(BASE + "#/?browse=1")
     pg.wait_for_selector("button:has-text('Try again')", timeout=20000)
     check(pg.locator("text=couldn't reach the anime database").count() == 1, "C: all providers down shows retry message")
     ctx.close()

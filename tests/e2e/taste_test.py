@@ -22,7 +22,7 @@ with sync_playwright() as p:
     ctx = b.new_context(viewport={"width": 1100, "height": 900}); pg = ctx.new_page()
     pg.route("**/fonts.*/**", lambda r: r.abort()); pg.route("**/api.tenrai.org/**", tenrai); pg.route("**/graphql.anilist.co/**", lambda r: r.abort("failed"))
     pg.add_init_script("sessionStorage.setItem('animood:random', '1')")
-    pg.goto(BASE)
+    pg.goto(BASE + "#/?browse=1")
     for _ in range(10):
         pg.wait_for_selector("a.card-link", timeout=20000); pg.wait_for_function(ready)
         firsts.add(tuple(pg.locator("a.card-link").evaluate_all("els => els.map(e => e.getAttribute('href'))")))
@@ -33,7 +33,7 @@ with sync_playwright() as p:
     # --- survey ---
     ctx = b.new_context(viewport={"width": 1100, "height": 900}); pg = ctx.new_page()
     pg.route("**/fonts.*/**", lambda r: r.abort()); pg.route("**/api.tenrai.org/**", tenrai); pg.route("**/graphql.anilist.co/**", lambda r: r.abort("failed"))
-    pg.goto(BASE); pg.wait_for_selector("a.card-link", timeout=20000)
+    pg.goto(BASE + "#/?browse=1"); pg.wait_for_selector("a.card-link", timeout=20000)
     check(pg.locator(".taste-invite").is_visible(), "First visit offers the taste survey")
     pg.get_by_role("link", name="Take the survey").click(); pg.wait_for_selector(".taste-page")
     pg.get_by_role("group", name="Moods").get_by_role("button", name="Cozy").click()
@@ -58,7 +58,7 @@ with sync_playwright() as p:
     # --- not now ---
     ctx = b.new_context(); pg = ctx.new_page()
     pg.route("**/fonts.*/**", lambda r: r.abort()); pg.route("**/api.tenrai.org/**", tenrai); pg.route("**/graphql.anilist.co/**", lambda r: r.abort("failed"))
-    pg.goto(BASE); pg.wait_for_selector(".taste-invite"); pg.get_by_role("button", name="Not now").click()
+    pg.goto(BASE + "#/?browse=1"); pg.wait_for_selector(".taste-invite"); pg.get_by_role("button", name="Not now").click()
     pg.reload(); pg.wait_for_selector("a.card-link", timeout=20000)
     check(pg.locator(".taste-invite").count() == 0, "Not now is remembered")
     ctx.close()

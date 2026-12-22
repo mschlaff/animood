@@ -12,7 +12,7 @@ with sync_playwright() as p:
         pg.route("**/fonts.*/**", lambda r: r.abort())
         pg.route("**/api.tenrai.org/**", tenrai)
         pg.route("**/graphql.anilist.co/**", lambda r: r.abort("failed"))
-        pg.goto(BASE); pg.wait_for_selector("a.card-link", timeout=20000)
+        pg.goto(BASE + "#/?browse=1"); pg.wait_for_selector("a.card-link", timeout=20000)
         m = pg.locator(".mascot-home")
         check(m.is_visible() and m.evaluate(LOADED), "%s: mascot visible on home" % name)
         check(m.evaluate("el => getComputedStyle(el).zIndex") == "0" and pg.evaluate("document.querySelectorAll('.mascot').length") == 1, "%s: one mascot, behind the content" % name)

@@ -38,7 +38,7 @@ with sync_playwright() as p:
     b=p.chromium.launch(); pg=b.new_page()
     pg.on("requestfailed",lambda r: print("requestfailed",r.url[:80],r.failure))
     pg.route("**/fonts.*/**",lambda r:r.abort()); pg.route("**/api.tenrai.org/**",tenrai); pg.route("**/graphql.anilist.co/**",anilist)
-    pg.goto("http://localhost:4173/"); pg.wait_for_selector("a.card-link",timeout=20000)
+    pg.goto("http://localhost:4173/#/?browse=1"); pg.wait_for_selector("a.card-link",timeout=20000)
     t=titles(pg); check(t and not any("MV" in x for x in t),"Today's picks: no music videos (%d shown)"%len(t))
     pg.get_by_role("button",name="Melancholy",exact=True).click()
     pg.wait_for_selector(".section-title:has-text('Melancholy picks')"); pg.wait_for_function("document.querySelectorAll('.skeleton').length===0 && document.querySelectorAll('a.card-link').length>0",timeout=60000)

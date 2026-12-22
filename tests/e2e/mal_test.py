@@ -78,7 +78,7 @@ with sync_playwright() as p:
     pg.route("**/api.tenrai.org/**", tenrai)
     pg.route("**/graphql.anilist.co/**", anilist)
     pg.route("**/myanimelist.net/animelist/**", mal)
-    pg.goto(BASE); settle(pg)
+    pg.goto(BASE + "#/?browse=1"); settle(pg)
     before = titles(pg)
     check(len(before) == 12 and "Act-0" in before, "baseline 12 picks incl. Act-0 (id 100)")
 
@@ -99,7 +99,7 @@ with sync_playwright() as p:
     pg.set_input_files("input[type=file]", payload(LIST))
     pg.wait_for_selector(".mal-connected")
     txt = pg.locator(".mal-connected").inner_text()
-    pg.goto(BASE + "#/"); settle(pg)
+    pg.goto(BASE + "#/?browse=1"); settle(pg)
     check("tex" in txt and "6 seen" in txt.replace("\n", " "), "connected summary: " + txt.replace("\n", " | "))
     after = titles(pg)
     for gone in ["Act-0", "Iya-1", "Act-2", "Iya-3", "Act-4", "Iya-5"]:
@@ -112,9 +112,9 @@ with sync_playwright() as p:
     check(saved["username"] == "tex" and saved["hideSeen"] is True and len(saved["seeds"]) >= 2 and saved["source"] == "file", "stored data ok")
 
     # toggle off => seen shows return
-    pg.goto(BASE + "#/profile"); pg.get_by_label("Hide shows I've seen").uncheck(); pg.goto(BASE + "#/"); settle(pg)
+    pg.goto(BASE + "#/profile"); pg.get_by_label("Hide shows I've seen").uncheck(); pg.goto(BASE + "#/?browse=1"); settle(pg)
     check("Act-4" in titles(pg), "toggle off brings seen shows back")
-    pg.goto(BASE + "#/profile"); pg.get_by_label("Hide shows I've seen").check(); pg.goto(BASE + "#/"); settle(pg)
+    pg.goto(BASE + "#/profile"); pg.get_by_label("Hide shows I've seen").check(); pg.goto(BASE + "#/?browse=1"); settle(pg)
     check("Act-0" not in titles(pg), "toggle on hides again")
 
     # persistence + details pill
@@ -125,7 +125,7 @@ with sync_playwright() as p:
     check("scored it 9/10" in pg.locator(".mal-seen").inner_text(), "details shows MAL status and score")
 
     # own watchlist completed hides too
-    pg.goto(BASE); settle(pg)
+    pg.goto(BASE + "#/?browse=1"); settle(pg)
     tgt = titles(pg)[0]
     pg.evaluate("""(t) => { const id = 130; const w = {}; w[id] = {id, title:'x', status:'completed', progress:0}; localStorage.setItem('animood:watchlist', JSON.stringify(w)); window.dispatchEvent(new StorageEvent('storage', {key:'animood:watchlist'})); }""", tgt)
     pg.reload(); settle(pg)

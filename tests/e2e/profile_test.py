@@ -9,7 +9,7 @@ with sync_playwright() as p:
         pg.route("**/fonts.*/**",lambda r:r.abort()); pg.route("**/graphql.anilist.co/**",lambda r:r.abort())
         pg.route("**/api.tenrai.org/**",tenrai); pg.route("**mock.supabase.co/**",sb); return pg,errs
     ctx=b.new_context(viewport={"width":390,"height":844}); pg,errs=newpage(ctx)
-    pg.goto(BASE); pg.wait_for_selector(".avatar-btn")
+    pg.goto(BASE+"#/?browse=1"); pg.wait_for_selector(".avatar-btn")
     check(pg.locator(".mal-panel").count()==0,"Home no longer hosts the MyAnimeList panel")
     check(pg.get_by_role("link",name="Connect MyAnimeList").is_visible(),"Home links to MyAnimeList setup")
     # signed-out menu

@@ -40,7 +40,7 @@ fits = lambda pg: pg.evaluate("document.documentElement.scrollWidth <= window.in
 with sync_playwright() as p:
     b = p.chromium.launch(); pg = page(b, 390, 844); errs = []
     pg.on("pageerror", lambda e: errs.append(str(e)))
-    pg.goto(BASE); pg.wait_for_selector("a.card-link", timeout=20000)
+    pg.goto(BASE + "#/?browse=1"); pg.wait_for_selector("a.card-link", timeout=20000)
     check(fits(pg), "Top bar with the search button fits a phone")
     pg.get_by_role("link", name="Search by title").click()
     box = pg.get_by_role("textbox", name="Anime title")
@@ -76,7 +76,7 @@ with sync_playwright() as p:
     state["down"] = False
 
     # a title typed into the mood box points here
-    pg = page(b, 1100, 900); pg.goto(BASE); pg.wait_for_selector("a.card-link", timeout=20000)
+    pg = page(b, 1100, 900); pg.goto(BASE + "#/?browse=1"); pg.wait_for_selector("a.card-link", timeout=20000)
     pg.fill("#mood-input", "Mushishi"); pg.keyboard.press("Enter")
     pg.get_by_role("link", name="Looking for a show called").click(); pg.wait_for_selector("text=Mushishi Season 2", timeout=20000)
     check(pg.get_by_role("textbox", name="Anime title").input_value() == "Mushishi", "Mood box hands an unread title to search")

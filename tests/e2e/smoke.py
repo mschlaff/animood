@@ -70,7 +70,7 @@ with sync_playwright() as p:
     page.route("**/fonts.*/**", lambda r: r.abort())
     page.route("**/cdn.myanimelist.net/**", lambda r: r.abort())
 
-    page.goto(BASE)
+    page.goto(BASE + "#/?browse=1")
     page.wait_for_selector("a.card-link", timeout=15000)
     check(page.locator("a.card-link").count() == 6, "Home shows 6 top picks before any mood")
     check("Today's picks" in page.inner_text(".section-title"), "Home heading is Today's picks")
@@ -93,7 +93,7 @@ with sync_playwright() as p:
     # free-text flow
     page.fill("#mood-input", "I feel so tired and lonely tonight")
     page.keyboard.press("Enter")
-    page.wait_for_selector(".section-title:has-text('picks')", timeout=15000)
+    page.wait_for_selector(".section-title:has-text('Calm + Melancholy picks')", timeout=15000)
     page.wait_for_selector("a.card-link", timeout=15000)
     check("tired and lonely" in page.locator(".user-bubble").inner_text(), "Typed text appears as user bubble")
     title = page.inner_text(".section-title")
@@ -155,7 +155,7 @@ with sync_playwright() as p:
     mp.route("**/fonts.*/**", lambda r: r.abort())
     mp.route("**/cdn.myanimelist.net/**", lambda r: r.abort())
     mp.on("pageerror", lambda e: errors.append("mobile pageerror: %s" % e))
-    mp.goto(BASE)
+    mp.goto(BASE + "#/?browse=1")
     mp.wait_for_selector("a.card-link", timeout=15000)
     check(mp.locator(".nav-bottom").is_visible() and not mp.locator(".nav-top").is_visible(), "Mobile shows bottom nav, hides top nav")
     check(mp.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "Mobile: no horizontal overflow")

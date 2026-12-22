@@ -16,7 +16,7 @@ Anime data comes from [MyAnimeList](https://myanimelist.net) through [Tenrai](ht
 
 ## Features
 
-- **Mood check-in**: a chat-style home screen with cloud bubbles. Pick a mood chip or type something like "tired and a bit lonely" and animood reads the mood(s) out of it.
+- **Mood check-in**: the home screen is just one question, "How's your heart feeling today?". Answer it and the check-in floats up to make room for your picks, sorting and filters. Pick a mood chip or type something like "tired and a bit lonely" and animood reads the mood(s) out of it.
 - **Mood-based recommendations**: each mood maps to MyAnimeList genres and themes (e.g. *Cozy* → Iyashikei / Slice of Life + Comedy) and returns highly rated matches. "Show different ones" pages through more results. If a strict genre combination comes back empty, the search loosens step by step (single genres, then without exclusions) and then tries the other data source, so a mood never comes up blank. Music videos are never recommended: anything labelled as a music video, or whose description mentions "music video", is filtered out.
 - **Title search**: the magnifier in the top bar finds any show by its English or Japanese title, as you type. Every season, movie and special is listed. Searches live in the URL (`#/search?q=mushishi`), so they can be shared.
 - **Discovery toggle**: *Popular* (crowd favorites, sorted by audience size), *Hidden gem* (well rated, roughly 6K–80K fans) and *Truly niche* (roughly 300–8K fans). AniList leads for gems and niche picks because it can filter by audience size on the server. Each card shows its fan count, and the choice is remembered in the browser.

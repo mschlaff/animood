@@ -40,7 +40,7 @@ with sync_playwright() as p:
     pg.goto(BASE+"#/anime/102"); pg.reload(); pg.wait_for_selector("text=No streaming links are listed"); check(True,"AniList down: graceful empty state")
     al_mode["v"]="links"
     # mood ranking on Home
-    pg.goto(BASE); pg.wait_for_selector("article.anime-tile")
+    pg.goto(BASE + "#/?browse=1"); pg.wait_for_selector("article.anime-tile")
     pg.get_by_role("button",name="Calm").click(); pg.wait_for_timeout(300)
     pg.wait_for_function("document.querySelectorAll('.skeleton').length===0 && document.querySelectorAll('article.anime-tile').length>0",timeout=20000)
     first=pg.locator("article.anime-tile .card-title").first.inner_text()

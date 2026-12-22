@@ -27,7 +27,7 @@ export default function Taste() {
 
   function save() {
     update({ taste: { moods, likes }, avoidGenres: dislikes, tasteSkipped: false });
-    nav('/');
+    nav('/?browse=1'); // straight to picks that use it
   }
 
   return (

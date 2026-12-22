@@ -2269,7 +2269,7 @@ html { scrollbar-color: var(--tint) transparent; }
 
 /* mascot: home page only, behind the content */
 .mascot { display: block; height: auto; user-select: none; pointer-events: none; filter: drop-shadow(0 8px 14px rgb(var(--navy-rgb) / 0.18)); }
-.home { position: relative; overflow-x: clip; } /* the phone mascot bleeds past the right edge */
+.home { position: relative; overflow-x: clip; margin-inline: -20px; padding-inline: 20px; } /* the mascot may reach the screen edge, but not widen the page */
 .mascot-home { position: absolute; z-index: 0; right: -16%; top: 0; width: 78%; max-width: 420px; opacity: 0.5; }
 @keyframes mascot-bob { 50% { transform: translateY(-8px) rotate(1deg); } }
 @media (min-width: 900px) {
@@ -2308,3 +2308,14 @@ html { scrollbar-color: var(--tint) transparent; }
 .search-box input { font-size: 16px; } /* under 16px, iPhones zoom the page on focus */
 .search-box .icon-btn { flex: none; width: 36px; height: 36px; }
 .search-more { display: flex; justify-content: center; margin-top: 18px; }
+
+/* home before a mood is picked: only the check-in, low in the middle of the screen */
+.home.is-landing { min-height: calc(100vh - 210px); min-height: calc(100svh - 210px); justify-content: center; align-items: center; }
+.is-landing .chat { width: 100%; align-items: center; gap: 24px; padding-top: 18vh; }
+.is-landing .chat > .cloud:first-child { align-self: center; font-family: var(--font-display); font-size: clamp(22px, 5.6vw, 30px); font-weight: 700; text-align: center; padding: 16px 26px; }
+.is-landing .chat > .chips { justify-content: center; padding-left: 0; }
+.is-landing .cloud-input { align-self: center; min-height: 56px; }
+.home:not(.is-landing) > :not(.chat, .mascot-home) { animation: rise-in 0.5s 0.15s ease-out backwards; }
+@keyframes rise-in { from { opacity: 0; translate: 0 24px; } }
+@media (prefers-reduced-motion: reduce) { .home:not(.is-landing) > * { animation: none; } }
+@media (max-height: 700px) { .is-landing .chat { padding-top: 4vh; gap: 16px; } }
